@@ -8,10 +8,12 @@
     "build": "node build.mjs",
     "dev": "node build.mjs && node server.js",
     "start": "node server.js",
-    "lint": "node --check build.mjs && node --check server.js && node --check lib/harness.js && node --check lib/sound.js && node --check src/ref.js && node --check src/story.js && node --check src/sound_score.js && node --check src/player.js && node --check src/vertical.js && node --check src/vertical_runner.js && node --check src/storyboard_runner.js"
+    "lint": "node --check build.mjs && node --check server.js && node --check src/story.js"
   },
   "dependencies": {
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "gsap": "^3.15.1",
+    "three": "^0.187.0"
   },
   "engines": {
     "node": ">=20"
