@@ -1,0 +1,5 @@
+{
+  "name": "Kauwa 3D Cinema Theatre",
+  "description": "Interactive 3D documentary theatre built with Three.js and synthesized Web Audio.",
+  "requestFramePermissions": []
+}
