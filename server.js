@@ -24,6 +24,7 @@ app.get('/models/manifest.json', (_req, res) => {
 app.use(
   '/models',
   express.static(MODELS, {
+    maxAge: '1h',
     setHeaders(res, filePath) {
       if (filePath.endsWith('.glb')) {
         res.setHeader('Content-Type', 'model/gltf-binary');
@@ -34,8 +35,8 @@ app.use(
   })
 );
 
-app.use('/vendor/three', express.static(THREE_DIR));
-app.use('/vendor/gsap', express.static(GSAP_DIR));
+app.use('/vendor/three', express.static(THREE_DIR, { maxAge: '1h' }));
+app.use('/vendor/gsap', express.static(GSAP_DIR, { maxAge: '1h' }));
 app.use(express.static(DIST));
 
 app.get('/', (_req, res) => {

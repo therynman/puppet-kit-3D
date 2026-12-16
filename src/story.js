@@ -5,22 +5,26 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import gsap from 'gsap';
 
-const DURATION = 108.0; // 1 minute 48 seconds
+const DURATION = 67.0; // Exact 67-second (1:07) vertical 9:16 short
 const WIDTH = 1080;
 const HEIGHT = 1920;
 const TAU = Math.PI * 2;
 
-// Pre-allocated math helpers (zero GC inside per-frame loop)
-const _v1 = new THREE.Vector3();
-const _v2 = new THREE.Vector3();
-const _v3 = new THREE.Vector3();
-const _q1 = new THREE.Quaternion();
-const _e1 = new THREE.Euler();
+// Pre-allocated math helpers (zero heap allocations inside updateScene)
+const _axisX = new THREE.Vector3(1, 0, 0);
+const _axisY = new THREE.Vector3(0, 1, 0);
+const _axisZ = new THREE.Vector3(0, 0, 1);
+const _vA = new THREE.Vector3();
+const _vB = new THREE.Vector3();
+const _qA = new THREE.Quaternion();
+const _qB = new THREE.Quaternion();
+const _qC = new THREE.Quaternion();
+const _qD = new THREE.Quaternion();
 const _obj = new THREE.Object3D();
 const _col1 = new THREE.Color();
 const _col2 = new THREE.Color();
 
-// ---------- 1. Software WebGL Guard, Renderer & Environment ----------
+// ---------- 1. Software WebGL Guard, Renderer & Studio Environment ----------
 const isSoftwareGl = (() => {
   try {
     const probe = document.createElement('canvas').getContext('webgl2');
@@ -47,7 +51,7 @@ renderer.setPixelRatio(1);
 renderer.setSize(WIDTH, HEIGHT, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.98;
+renderer.toneMappingExposure = 1.04;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -58,54 +62,58 @@ if (!isSoftwareGl) {
 const MAX_ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x09101d);
-scene.fog = new THREE.FogExp2(0x0c1424, 0.0085);
+scene.background = new THREE.Color(0x070b14);
+scene.fog = new THREE.FogExp2(0x090f1d, 0.0085);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 pmrem.dispose();
 
-const camera = new THREE.PerspectiveCamera(38, 9 / 16, 0.08, 320);
-camera.position.set(0, 1.85, 8.2);
+const camera = new THREE.PerspectiveCamera(38, 9 / 16, 0.05, 240);
+camera.position.set(0, 1.85, 7.2);
 
-// ---------- 2. High-Contrast Zack D. Films Lighting Rig ----------
-const hemiLight = new THREE.HemisphereLight(0x7fb4eb, 0x161b24, 0.42);
+// ---------- 2. High-Contrast Cinematic Lighting Rig ----------
+const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x111827, 0.54);
 scene.add(hemiLight);
 
-const keyLight = new THREE.DirectionalLight(0xffe6bd, 1.65);
-keyLight.position.set(12, 20, 14);
+const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.85);
+keyLight.position.set(8, 16, 11);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(isSoftwareGl ? 1024 : 2048, isSoftwareGl ? 1024 : 2048);
 keyLight.shadow.camera.near = 1;
-keyLight.shadow.camera.far = 80;
-keyLight.shadow.camera.left = -12;
-keyLight.shadow.camera.right = 12;
-keyLight.shadow.camera.top = 12;
-keyLight.shadow.camera.bottom = -12;
+keyLight.shadow.camera.far = 45;
+keyLight.shadow.camera.left = -8.5;
+keyLight.shadow.camera.right = 8.5;
+keyLight.shadow.camera.top = 8.5;
+keyLight.shadow.camera.bottom = -8.5;
 keyLight.shadow.bias = -0.0004;
 keyLight.shadow.normalBias = 0.02;
 keyLight.shadow.radius = 2.0;
 scene.add(keyLight);
 scene.add(keyLight.target);
 
-const rimLight = new THREE.DirectionalLight(0x4f9cf9, 0.72);
-rimLight.position.set(-14, 10, -14);
+const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.95);
+rimLight.position.set(-10, 9, -10);
 scene.add(rimLight);
+scene.add(rimLight.target);
 
-const heroSpot = new THREE.SpotLight(0xffdca0, 0, 22, Math.PI / 4.8, 0.55, 1.4);
-heroSpot.castShadow = false;
+const heroSpot = new THREE.SpotLight(0xffe4b5, 28, 26, Math.PI / 4.2, 0.56, 1.25);
+heroSpot.position.set(0.8, 6.2, 3.6);
+heroSpot.target.position.set(0, 0.9, 0);
 scene.add(heroSpot);
 scene.add(heroSpot.target);
 
-const coldSpot = new THREE.SpotLight(0x60a5fa, 0, 26, Math.PI / 4.0, 0.6, 1.35);
-coldSpot.castShadow = false;
+const coldSpot = new THREE.SpotLight(0x38bdf8, 20, 24, Math.PI / 4.0, 0.58, 1.25);
+coldSpot.position.set(-2.8, 5.4, 2.4);
+coldSpot.target.position.set(-0.6, 0.9, 0);
 scene.add(coldSpot);
 scene.add(coldSpot.target);
 
-const accentPoint = new THREE.PointLight(0xffb74d, 0, 14, 1.5);
-scene.add(accentPoint);
+const alertPoint = new THREE.PointLight(0xef4444, 0.0, 14, 1.4);
+alertPoint.position.set(0, 2.8, 1.2);
+scene.add(alertPoint);
 
-// ---------- 3. Procedural Canvas Textures (Color Space + Max Anisotropy) ----------
+// ---------- 3. Procedural Architectural & In-World Graphic Textures ----------
 function makeTex(w, h, drawFn, rx = 1, ry = 1, isColor = true) {
   const c = document.createElement('canvas');
   c.width = w;
@@ -122,127 +130,71 @@ function makeTex(w, h, drawFn, rx = 1, ry = 1, isColor = true) {
 
 const TEX = {
   marbleDark: makeTex(512, 512, (c, w, h) => {
-    c.fillStyle = '#141923';
+    c.fillStyle = '#0f141e';
     c.fillRect(0, 0, w, h);
     let seed = 104;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 38; i++) {
       c.strokeStyle = i % 3 === 0 ? `rgba(218, 178, 105, ${0.14 + rnd() * 0.14})` : `rgba(148, 163, 184, ${0.09 + rnd() * 0.14})`;
-      c.lineWidth = 1 + rnd() * 2.5;
+      c.lineWidth = 1 + rnd() * 2.4;
       c.beginPath();
       let x = rnd() * w, y = 0;
       c.moveTo(x, y);
       for (let s = 0; s < 10; s++) {
-        x += (rnd() - 0.48) * 76;
+        x += (rnd() - 0.48) * 72;
         y += h / 10;
         c.lineTo(x, y);
       }
       c.stroke();
     }
-    c.strokeStyle = 'rgba(255,255,255,0.06)';
+    c.strokeStyle = 'rgba(255,255,255,0.05)';
     c.lineWidth = 2;
     for (let g = 0; g <= 4; g++) {
       const p = (g / 4) * w;
       c.beginPath(); c.moveTo(p, 0); c.lineTo(p, h); c.stroke();
       c.beginPath(); c.moveTo(0, p); c.lineTo(w, p); c.stroke();
     }
-  }, 4, 4, true),
+  }, 8, 8, true),
 
-  marbleLight: makeTex(512, 512, (c, w, h) => {
-    c.fillStyle = '#d8d3c8';
+  labTile: makeTex(512, 512, (c, w, h) => {
+    c.fillStyle = '#182230';
     c.fillRect(0, 0, w, h);
-    let seed = 319;
+    let seed = 412;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 28; i++) {
-      c.strokeStyle = `rgba(92, 98, 110, ${0.12 + rnd() * 0.16})`;
-      c.lineWidth = 1 + rnd() * 3.0;
-      c.beginPath();
-      let x = rnd() * w, y = 0;
-      c.moveTo(x, y);
-      for (let s = 0; s < 9; s++) {
-        x += (rnd() - 0.5) * 84;
-        y += h / 9;
-        c.lineTo(x, y);
-      }
-      c.stroke();
+    for (let i = 0; i < 1600; i++) {
+      const v = 24 + Math.floor(rnd() * 20);
+      c.fillStyle = `rgba(${v},${v + 8},${v + 18},0.3)`;
+      c.fillRect(rnd() * w, rnd() * h, 3, 3);
     }
-  }, 3, 3, true),
+    c.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+    c.lineWidth = 3;
+    for (let p = 0; p <= w; p += 128) {
+      c.beginPath(); c.moveTo(p, 0); c.lineTo(p, h); c.stroke();
+      c.beginPath(); c.moveTo(0, p); c.lineTo(w, p); c.stroke();
+    }
+  }, 8, 8, true),
 
   concrete: makeTex(512, 512, (c, w, h) => {
-    c.fillStyle = '#474e58';
+    c.fillStyle = '#2e3540';
     c.fillRect(0, 0, w, h);
     let seed = 882;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 2400; i++) {
-      const v = 54 + Math.floor(rnd() * 36);
-      c.fillStyle = `rgba(${v},${v + 2},${v + 5},0.35)`;
+    for (let i = 0; i < 2200; i++) {
+      const v = 38 + Math.floor(rnd() * 32);
+      c.fillStyle = `rgba(${v},${v + 2},${v + 6},0.35)`;
       c.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 4, 2 + rnd() * 4);
-    }
-    // Brutalist formwork seams & tie-rod holes
-    c.strokeStyle = 'rgba(20, 24, 30, 0.42)';
-    c.lineWidth = 3;
-    for (let y = 128; y < h; y += 128) {
-      c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke();
-    }
-    for (let x = 128; x < w; x += 128) {
-      c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke();
-    }
-    c.fillStyle = 'rgba(15, 20, 26, 0.65)';
-    for (let y = 64; y < h; y += 128) {
-      for (let x = 64; x < w; x += 128) {
-        c.beginPath(); c.arc(x, y, 4.5, 0, TAU); c.fill();
-      }
-    }
-  }, 2, 2, true),
-
-  asphalt: makeTex(512, 512, (c, w, h) => {
-    c.fillStyle = '#181c24';
-    c.fillRect(0, 0, w, h);
-    let seed = 555;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 3200; i++) {
-      const v = 18 + Math.floor(rnd() * 32);
-      c.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-      c.fillRect(rnd() * w, rnd() * h, 2, 2);
     }
   }, 6, 6, true),
 
-  runway: makeTex(1024, 256, (c, w, h) => {
-    c.fillStyle = '#161a22';
-    c.fillRect(0, 0, w, h);
-    let seed = 411;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 2400; i++) {
-      const v = 22 + Math.floor(rnd() * 24);
-      c.fillStyle = `rgb(${v},${v + 1},${v + 4})`;
-      c.fillRect(rnd() * w, rnd() * h, 2, 2);
-    }
-    // Edge taxi stripes & center dashes
-    c.fillStyle = '#e2e8f0';
-    c.fillRect(0, 14, w, 6);
-    c.fillRect(0, h - 20, w, 6);
-    for (let x = 24; x < w; x += 110) {
-      c.fillRect(x, h * 0.5 - 5, 64, 10);
-    }
-    c.fillStyle = 'rgba(10, 12, 16, 0.45)';
-    c.fillRect(140, h * 0.36, 260, 18);
-    c.fillRect(140, h * 0.56, 260, 18);
-  }, 2, 1, true),
-
   wood: makeTex(512, 512, (c, w, h) => {
-    c.fillStyle = '#b48752';
+    c.fillStyle = '#4e311c';
     c.fillRect(0, 0, w, h);
     let seed = 701;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let y = 0; y < h; y += 3) {
-      const shade = 148 + Math.floor(rnd() * 44);
-      c.fillStyle = `rgb(${shade},${Math.floor(shade * 0.72)},${Math.floor(shade * 0.42)})`;
+      const shade = 64 + Math.floor(rnd() * 28);
+      c.fillStyle = `rgb(${shade},${Math.floor(shade * 0.62)},${Math.floor(shade * 0.34)})`;
       c.fillRect(0, y, w, 3);
-    }
-    c.strokeStyle = 'rgba(65, 38, 16, 0.36)';
-    c.lineWidth = 2;
-    for (let p = 64; p < h; p += 64) {
-      c.beginPath(); c.moveTo(0, p); c.lineTo(w, p); c.stroke();
     }
   }, 1, 1, true),
 
@@ -252,73 +204,267 @@ const TEX = {
     c.fillStyle = '#111827';
     for (let x = -64; x < w + 64; x += 48) {
       c.beginPath();
-      c.moveTo(x, 0);
-      c.lineTo(x + 24, 0);
-      c.lineTo(x + 48, h);
-      c.lineTo(x + 24, h);
+      c.moveTo(x, 0); c.lineTo(x + 24, 0);
+      c.lineTo(x + 48, h); c.lineTo(x + 24, h);
       c.closePath();
       c.fill();
     }
-  }, 2, 1, true),
+  }, 3, 1, true),
 
-  ledgerPage: makeTex(512, 640, (c, w, h) => {
-    c.fillStyle = '#f7f1e1';
-    c.fillRect(0, 0, w, h);
-    c.fillStyle = '#1e293b';
-    c.fillRect(36, 42, w - 72, 14);
-    c.fillStyle = '#64748b';
-    c.fillRect(36, 72, 180, 7);
-    c.strokeStyle = 'rgba(71, 85, 105, 0.28)';
-    c.lineWidth = 2;
-    for (let y = 120; y < h - 70; y += 32) {
-      c.beginPath(); c.moveTo(36, y); c.lineTo(w - 36, y); c.stroke();
-    }
-    c.fillStyle = '#334155';
-    for (let y = 128; y < h - 100; y += 32) {
-      c.fillRect(42, y, 160 + ((y * 37) % 140), 7);
-      c.fillRect(w - 130, y, 78, 7);
-    }
-    c.fillStyle = '#b91c1c';
-    c.fillRect(36, h - 78, w - 72, 10);
-  }, 1, 1, true),
-
-  plaque10K: makeTex(512, 256, (c, w, h) => {
+  plaque9B: makeTex(512, 224, (c, w, h) => {
     const g = c.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#451a03');
-    g.addColorStop(1, '#1c0f06');
+    g.addColorStop(0, '#065f46');
+    g.addColorStop(1, '#022c22');
     c.fillStyle = g;
     c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#d97706';
+    c.strokeStyle = '#fbbf24';
     c.lineWidth = 10;
-    c.strokeRect(12, 12, w - 24, h - 24);
-    c.fillStyle = '#fcd34d';
-    c.font = 'bold 118px system-ui, -apple-system, sans-serif';
+    c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = '#fef08a';
+    c.font = '900 112px system-ui, -apple-system, sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText('$10K', w / 2, h / 2 + 4);
+    c.fillText('$9B', w / 2, h / 2 - 14);
+    c.fillStyle = '#a7f3d0';
+    c.font = '800 28px system-ui, -apple-system, sans-serif';
+    c.fillText('VALUATION', w / 2, h - 42);
   }, 1, 1, true),
 
-  plaque10M: makeTex(512, 256, (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#92400e');
-    g.addColorStop(0.5, '#d97706');
-    g.addColorStop(1, '#78350f');
-    c.fillStyle = g;
+  edisonLogo: makeTex(256, 96, (c, w, h) => {
+    c.fillStyle = '#090d14';
     c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#fef3c7';
-    c.lineWidth = 10;
-    c.strokeRect(12, 12, w - 24, h - 24);
+    c.strokeStyle = '#06b6d4';
+    c.lineWidth = 4;
+    c.strokeRect(6, 6, w - 12, h - 12);
+    c.fillStyle = '#67e8f9';
+    c.font = '800 32px system-ui, -apple-system, sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('MINILAB v1', w / 2, h / 2 + 2);
+  }, 1, 1, true),
+
+  demoWait: makeTex(512, 320, (c, w, h) => {
+    c.fillStyle = '#090d16';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#475569';
+    c.lineWidth = 8;
+    c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = '#94a3b8';
+    c.font = '800 36px monospace';
+    c.textAlign = 'center';
+    c.fillText('ANALYZING DROP...', w / 2, 118);
+    c.fillStyle = '#ef4444';
+    c.font = '900 44px monospace';
+    c.fillText('NO SIGNAL', w / 2, 198);
+  }, 1, 1, true),
+
+  demoFakePass: makeTex(512, 320, (c, w, h) => {
+    c.fillStyle = '#042318';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#22c55e';
+    c.lineWidth = 8;
+    c.strokeRect(8, 8, w - 16, h - 16);
+    c.strokeStyle = '#4ade80';
+    c.lineWidth = 6;
+    c.beginPath();
+    c.moveTo(46, 224); c.lineTo(132, 206); c.lineTo(205, 160);
+    c.lineTo(285, 180); c.lineTo(368, 110); c.lineTo(462, 92);
+    c.stroke();
+    c.fillStyle = '#bbf7d0';
+    c.font = '900 42px system-ui, -apple-system, sans-serif';
+    c.textAlign = 'center';
+    c.fillText('PASS · 100% VALID', w / 2, 68);
+    c.fillStyle = '#4ade80';
+    c.font = '700 22px monospace';
+    c.fillText('REPLAYED FILE #01', w / 2, 272);
+  }, 1, 1, true),
+
+  hiddenServer: makeTex(512, 320, (c, w, h) => {
+    c.fillStyle = '#071426';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#38bdf8';
+    c.lineWidth = 8;
+    c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = '#38bdf8';
+    c.font = '800 28px monospace';
+    c.fillText('> RECORDED_RUN_01.BIN', 34, 72);
+    c.fillStyle = '#22c55e';
+    c.fillRect(34, 116, 444, 96);
+    c.fillStyle = '#052e16';
+    c.font = '900 40px system-ui, -apple-system, sans-serif';
+    c.textAlign = 'center';
+    c.fillText('BEAM FAKE RESULT', w / 2, 178);
+    c.fillStyle = '#94a3b8';
+    c.font = '700 24px monospace';
+    c.fillText('TARGET: INVESTOR SCREEN', w / 2, 268);
+  }, 1, 1, true),
+
+  pharmacySign: makeTex(512, 128, (c, w, h) => {
+    c.fillStyle = '#1e0b14';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#ef4444';
+    c.lineWidth = 8;
+    c.strokeRect(8, 8, w - 16, h - 16);
     c.fillStyle = '#ffffff';
-    c.font = 'bold 118px system-ui, -apple-system, sans-serif';
+    c.font = '900 46px system-ui, -apple-system, sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText('$10M', w / 2, h / 2 + 4);
+    c.fillText('PHARMACY CLINIC', w / 2, h / 2 + 2);
+  }, 1, 1, true),
+
+  germanLabel: makeTex(512, 160, (c, w, h) => {
+    c.fillStyle = '#0f172a';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#38bdf8';
+    c.lineWidth = 8;
+    c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = '#e0f2fe';
+    c.font = '900 40px system-ui, -apple-system, sans-serif';
+    c.textAlign = 'center';
+    c.fillText('GERMAN ANALYZER', w / 2, 66);
+    c.fillStyle = '#f59e0b';
+    c.font = '800 30px monospace';
+    c.fillText('[ MODIFIED / HACKED ]', w / 2, 120);
+  }, 1, 1, true),
+
+  salineLabel: makeTex(256, 128, (c, w, h) => {
+    c.fillStyle = '#082f49';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#38bdf8';
+    c.lineWidth = 6;
+    c.strokeRect(6, 6, w - 12, h - 12);
+    c.fillStyle = '#e0f2fe';
+    c.font = '900 42px system-ui, -apple-system, sans-serif';
+    c.textAlign = 'center';
+    c.fillText('SALINE', w / 2, 54);
+    c.fillStyle = '#7dd3fc';
+    c.font = '800 24px monospace';
+    c.fillText('SALT + H2O', w / 2, 98);
+  }, 1, 1, true),
+
+  potassiumNormal: makeTex(512, 384, (c, w, h) => {
+    c.fillStyle = '#08111e';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#38bdf8';
+    c.lineWidth = 8;
+    c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = '#7dd3fc';
+    c.font = '800 30px monospace';
+    c.fillText('POTASSIUM (K+)', 34, 62);
+    c.fillStyle = '#facc15';
+    c.font = '900 104px monospace';
+    c.fillText('6.4', 34, 180);
+    c.fillStyle = '#cbd5e1';
+    c.font = '700 30px monospace';
+    c.fillText('mmol/L · RISING', 240, 180);
+    c.strokeStyle = '#22c55e';
+    c.lineWidth = 5;
+    c.beginPath();
+    c.moveTo(30, 300); c.lineTo(110, 300); c.lineTo(135, 240);
+    c.lineTo(160, 340); c.lineTo(190, 295); c.lineTo(290, 295);
+    c.lineTo(315, 240); c.lineTo(340, 340); c.lineTo(370, 295); c.lineTo(475, 295);
+    c.stroke();
+  }, 1, 1, true),
+
+  potassiumLethal: makeTex(512, 384, (c, w, h) => {
+    c.fillStyle = '#23070b';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#ef4444';
+    c.lineWidth = 10;
+    c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = '#fecaca';
+    c.font = '800 30px monospace';
+    c.fillText('POTASSIUM (K+)', 34, 58);
+    c.fillStyle = '#ef4444';
+    c.font = '900 108px monospace';
+    c.fillText('9.8!', 34, 168);
+    c.fillStyle = '#ffffff';
+    c.fillRect(30, 198, 452, 64);
+    c.fillStyle = '#b91c1c';
+    c.font = '900 40px system-ui, -apple-system, sans-serif';
+    c.textAlign = 'center';
+    c.fillText('FATAL · DECEASED', w / 2, 244);
+    c.strokeStyle = '#ef4444';
+    c.lineWidth = 6;
+    c.beginPath();
+    c.moveTo(30, 322); c.lineTo(482, 322);
+    c.stroke();
+  }, 1, 1, true),
+
+  restroomSign: makeTex(256, 128, (c, w, h) => {
+    c.fillStyle = '#1e293b';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#94a3b8';
+    c.lineWidth = 6;
+    c.strokeRect(6, 6, w - 12, h - 12);
+    c.fillStyle = '#f8fafc';
+    c.font = '900 32px system-ui, -apple-system, sans-serif';
+    c.textAlign = 'center';
+    c.fillText('RESTROOM', w / 2, 56);
+    c.fillStyle = '#fbbf24';
+    c.font = '800 24px system-ui, -apple-system, sans-serif';
+    c.fillText('EXIT  ->', w / 2, 98);
+  }, 1, 1, true),
+
+  ndaDoc: makeTex(256, 320, (c, w, h) => {
+    c.fillStyle = '#f8fafc';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#334155';
+    c.lineWidth = 6;
+    c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = '#0f172a';
+    c.font = '900 46px system-ui, -apple-system, sans-serif';
+    c.textAlign = 'center';
+    c.fillText('NDA', w / 2, 74);
+    c.fillStyle = '#cbd5e1';
+    for (let y = 112; y <= 216; y += 22) c.fillRect(28, y, w - 56, 9);
+    c.save();
+    c.translate(w / 2, 260);
+    c.rotate(-0.14);
+    c.strokeStyle = '#dc2626';
+    c.lineWidth = 6;
+    c.strokeRect(-92, -26, 184, 52);
+    c.fillStyle = '#dc2626';
+    c.font = '900 30px system-ui, -apple-system, sans-serif';
+    c.fillText('SILENCED', 0, 10);
+    c.restore();
+  }, 1, 1, true),
+
+  emailTip: makeTex(384, 240, (c, w, h) => {
+    c.fillStyle = '#082f49';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#38bdf8';
+    c.lineWidth = 8;
+    c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = '#bae6fd';
+    c.font = '800 26px monospace';
+    c.textAlign = 'center';
+    c.fillText('FROM: ANON_24@...', w / 2, 62);
+    c.fillStyle = '#fde047';
+    c.font = '900 34px system-ui, -apple-system, sans-serif';
+    c.fillText('TIP -> REGULATORS', w / 2, 134);
+    c.fillStyle = '#38bdf8';
+    c.font = '800 24px monospace';
+    c.fillText('[ SEND EVIDENCE ]', w / 2, 194);
+  }, 1, 1, true),
+
+  regulatorBadge: makeTex(320, 144, (c, w, h) => {
+    c.fillStyle = '#1e1b4b';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#f59e0b';
+    c.lineWidth = 8;
+    c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = '#fef08a';
+    c.font = '900 38px system-ui, -apple-system, sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('REGULATORS', w / 2, h / 2 + 2);
   }, 1, 1, true),
 
   coneAlpha: makeTex(128, 256, (c, w, h) => {
     const g = c.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, 'rgba(255,255,255,0.65)');
-    g.addColorStop(0.55, 'rgba(255,255,255,0.18)');
+    g.addColorStop(0, 'rgba(255,255,255,0.68)');
+    g.addColorStop(0.55, 'rgba(255,255,255,0.16)');
     g.addColorStop(1, 'rgba(255,255,255,0.0)');
     c.fillStyle = g;
     c.fillRect(0, 0, w, h);
@@ -326,15 +472,15 @@ const TEX = {
 
   contactShadow: makeTex(128, 128, (c, w, h) => {
     const g = c.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
-    g.addColorStop(0, 'rgba(0, 0, 0, 0.62)');
-    g.addColorStop(0.55, 'rgba(0, 0, 0, 0.24)');
+    g.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+    g.addColorStop(0.55, 'rgba(0, 0, 0, 0.28)');
     g.addColorStop(1, 'rgba(0, 0, 0, 0)');
     c.fillStyle = g;
     c.fillRect(0, 0, w, h);
   }, 1, 1, false),
 };
 
-function makeContactShadow(rx, rz, y = 0.012, opacity = 0.72) {
+function makeContactShadow(rx, rz, x = 0, z = 0, y = 0.012, opacity = 0.7) {
   const geo = new THREE.PlaneGeometry(rx * 2, rz * 2);
   geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({
@@ -344,11 +490,11 @@ function makeContactShadow(rx, rz, y = 0.012, opacity = 0.72) {
     depthWrite: false,
   });
   const m = new THREE.Mesh(geo, mat);
-  m.position.y = y;
+  m.position.set(x, y, z);
   return m;
 }
 
-function makeLightCone(topR, botR, height, color, opacity = 0.05) {
+function makeLightCone(topR, botR, height, color, opacity = 0.055) {
   const geo = new THREE.CylinderGeometry(topR, botR, height, 24, 1, true);
   const mat = new THREE.MeshBasicMaterial({
     color,
@@ -363,14 +509,57 @@ function makeLightCone(topR, botR, height, color, opacity = 0.05) {
   return m;
 }
 
-// ---------- 4. Atmospheric Twilight/Night Sky Dome ----------
+function createBurstParticles(count, color, radius = 0.036) {
+  const geo = new THREE.OctahedronGeometry(radius, 0);
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 });
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  const seeds = [];
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * TAU + (i % 3) * 0.25;
+    const sp = 0.75 + (i % 5) * 0.42;
+    seeds.push({
+      vx: Math.cos(a) * sp,
+      vy: 1.35 + (i % 4) * 0.58,
+      vz: Math.sin(a) * sp,
+      sc: 0.65 + (i % 3) * 0.35,
+    });
+  }
+  return { mesh, seeds };
+}
+
+function updateBurstParticles(burst, age, ox, oy, oz, life = 0.72) {
+  if (age >= 0 && age <= life) {
+    burst.mesh.visible = true;
+    burst.mesh.material.opacity = (1 - age / life) * 0.92;
+    for (let i = 0; i < burst.seeds.length; i++) {
+      const s = burst.seeds[i];
+      _obj.position.set(
+        ox + s.vx * age,
+        Math.max(0.03, oy + s.vy * age - 4.9 * age * age),
+        oz + s.vz * age
+      );
+      _obj.rotation.set(age * 6, age * 4, 0);
+      _obj.scale.setScalar(Math.max(0.01, s.sc * (1 - age / life)));
+      _obj.updateMatrix();
+      burst.mesh.setMatrixAt(i, _obj.matrix);
+    }
+    burst.mesh.instanceMatrix.needsUpdate = true;
+  } else {
+    burst.mesh.visible = false;
+  }
+}
+
+// ---------- 4. Atmospheric Cyclorama Sky Dome ----------
 const skyUniforms = {
-  uTop: { value: new THREE.Color(0x060b16) },
-  uBot: { value: new THREE.Color(0x1f2d45) },
-  uSunDir: { value: new THREE.Vector3(-0.5, 0.16, -0.85).normalize() },
+  uTop: { value: new THREE.Color(0x040710) },
+  uBot: { value: new THREE.Color(0x162236) },
+  uGlow: { value: new THREE.Color(0x0ea5e9) },
+  uGlowStrength: { value: 0.22 },
 };
 const skyMesh = new THREE.Mesh(
-  new THREE.SphereGeometry(220, 32, 20),
+  new THREE.SphereGeometry(190, 32, 20),
   new THREE.ShaderMaterial({
     uniforms: skyUniforms,
     side: THREE.BackSide,
@@ -383,14 +572,15 @@ const skyMesh = new THREE.Mesh(
       }
     `,
     fragmentShader: `
-      uniform vec3 uTop, uBot, uSunDir;
+      uniform vec3 uTop, uBot, uGlow;
+      uniform float uGlowStrength;
       varying vec3 vPos;
       void main() {
         vec3 d = normalize(vPos);
-        float h = clamp(d.y * 1.35 + 0.05, 0.0, 1.0);
+        float h = clamp(d.y * 1.4 + 0.08, 0.0, 1.0);
         vec3 col = mix(uBot, uTop, smoothstep(0.0, 0.85, h));
-        float horizonGlow = max(dot(d, normalize(uSunDir)), 0.0);
-        col += vec3(0.42, 0.24, 0.12) * pow(horizonGlow, 10.0) * 0.35;
+        float rim = exp(-abs(d.y) * 5.0);
+        col += uGlow * rim * uGlowStrength;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -398,34 +588,87 @@ const skyMesh = new THREE.Mesh(
 );
 scene.add(skyMesh);
 
-// ---------- 5. Strict Grounding & Normalization Helper + Character Secondary Motion ----------
+// ---------- 5. Strict Grounding Loader & Universal World-Space Humanoid Rig ----------
 const gltfLoader = new GLTFLoader();
+gltfLoader.register((parser) => ({
+  name: 'KHR_materials_pbrSpecularGlossiness',
+  getMaterialType: () => THREE.MeshStandardMaterial,
+  extendMaterialParams: async (materialIndex, materialParams) => {
+    const materialDef = parser.json.materials[materialIndex];
+    const ext = materialDef.extensions && materialDef.extensions.KHR_materials_pbrSpecularGlossiness;
+    if (!ext) return;
+    if (Array.isArray(ext.diffuseFactor)) {
+      materialParams.color = new THREE.Color().fromArray(ext.diffuseFactor);
+    }
+    if (ext.glossinessFactor !== undefined) {
+      materialParams.roughness = 1 - ext.glossinessFactor * 0.55;
+    }
+    if (ext.diffuseTexture) {
+      await parser.assignTexture(materialParams, 'map', ext.diffuseTexture, THREE.SRGBColorSpace);
+    }
+  },
+}));
 const gltfPromiseCache = new Map();
 
-async function fetchManifest() {
-  try {
-    const res = await fetch('/models/manifest.json');
-    if (!res.ok) return new Set();
-    const data = await res.json();
-    return new Set(data.files || []);
-  } catch {
-    return new Set();
+let activeFetches = 0;
+const fetchQueue = [];
+function runLimited(fn) {
+  return new Promise((resolve, reject) => {
+    const start = () => {
+      activeFetches++;
+      fn()
+        .then(resolve, reject)
+        .finally(() => {
+          activeFetches--;
+          if (fetchQueue.length > 0) fetchQueue.shift()();
+        });
+    };
+    if (activeFetches < 2) start();
+    else fetchQueue.push(start);
+  });
+}
+
+async function loadArrayBufferWithRetry(url, retries = 3) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < retries; attempt++) {
+    try {
+      const res = await fetch(url, { cache: 'force-cache' });
+      if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+      return await res.arrayBuffer();
+    } catch (err) {
+      lastErr = err;
+      await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+    }
   }
+  throw lastErr;
 }
 
 function fetchGLTF(url) {
   if (!gltfPromiseCache.has(url)) {
-    gltfPromiseCache.set(
-      url,
-      new Promise((resolve, reject) => {
-        gltfLoader.load(url, resolve, undefined, reject);
-      })
-    );
+    const p = runLimited(async () => {
+      const buf = await loadArrayBufferWithRetry(url, 3);
+      return await new Promise((resolve, reject) => {
+        gltfLoader.parse(buf, '', resolve, reject);
+      });
+    }).catch((err) => {
+      gltfPromiseCache.delete(url);
+      throw err;
+    });
+    gltfPromiseCache.set(url, p);
   }
   return gltfPromiseCache.get(url);
 }
 
-async function loadNormalizedGLB(url, targetHeight, preRotEuler = null, scaleByHeight = false) {
+async function loadNormalizedGLB(url, targetHeight, opts = {}) {
+  const {
+    preRotEuler = null,
+    scaleByHeight = true,
+    hideMaterialNames = null,
+    materialOverrides = null,
+    playAllClips = false,
+    clipNameMatch = null,
+  } = opts;
+
   const gltf = await fetchGLTF(url);
   const modelScene = SkeletonUtils.clone(gltf.scene);
 
@@ -434,11 +677,33 @@ async function loadNormalizedGLB(url, targetHeight, preRotEuler = null, scaleByH
     if (node.isMesh) {
       node.castShadow = true;
       node.receiveShadow = true;
+      if (node.geometry && node.geometry.morphAttributes && Object.keys(node.geometry.morphAttributes).length > 0) {
+        node.geometry = node.geometry.clone();
+        node.geometry.morphAttributes = {};
+        node.morphTargetInfluences = undefined;
+        node.morphTargetDictionary = undefined;
+      }
       if (node.material) {
+        if (Array.isArray(node.material)) {
+          node.material = node.material.map((m) => m.clone());
+        } else {
+          node.material = node.material.clone();
+        }
         const mats = Array.isArray(node.material) ? node.material : [node.material];
         mats.forEach((m) => {
           if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
-          m.envMapIntensity = 0.72;
+          m.envMapIntensity = 0.65;
+          if (hideMaterialNames && hideMaterialNames.includes(m.name)) {
+            node.visible = false;
+          }
+          if (materialOverrides && materialOverrides[m.name]) {
+            const ov = materialOverrides[m.name];
+            if (ov.color !== undefined) m.color.setHex(ov.color);
+            if (ov.roughness !== undefined) m.roughness = ov.roughness;
+            if (ov.metalness !== undefined) m.metalness = ov.metalness;
+            if (ov.clearMap) m.map = null;
+            m.needsUpdate = true;
+          }
         });
       }
     }
@@ -449,17 +714,24 @@ async function loadNormalizedGLB(url, targetHeight, preRotEuler = null, scaleByH
   let clipDuration = 0;
   if (animations.length > 0) {
     mixer = new THREE.AnimationMixer(modelScene);
-    const clip = animations[0];
-    clipDuration = clip.duration || 0;
-    mixer.clipAction(clip).play();
-    mixer.setTime(0);
+    const clipsToPlay = playAllClips
+      ? animations
+      : [(clipNameMatch && animations.find((a) => a.name.includes(clipNameMatch))) || animations[0]];
+    for (const rawClip of clipsToPlay) {
+      if (!rawClip) continue;
+      const filteredTracks = rawClip.tracks.filter((tr) => !tr.name.includes('morphTargetInfluences'));
+      const cleanClip = new THREE.AnimationClip(rawClip.name, rawClip.duration, filteredTracks);
+      clipDuration = Math.max(clipDuration, cleanClip.duration || 0);
+      if (filteredTracks.length > 0 && cleanClip.duration > 0.05) {
+        mixer.clipAction(cleanClip).play();
+      }
+    }
+    if (clipDuration > 0.05) mixer.setTime(0);
   }
 
   const preGroup = new THREE.Group();
   preGroup.add(modelScene);
-  if (preRotEuler) {
-    modelScene.rotation.copy(preRotEuler);
-  }
+  if (preRotEuler) modelScene.rotation.copy(preRotEuler);
   preGroup.updateMatrixWorld(true);
 
   const box = new THREE.Box3().setFromObject(preGroup);
@@ -478,2085 +750,1937 @@ async function loadNormalizedGLB(url, targetHeight, preRotEuler = null, scaleByH
   wrapper.add(preGroup);
   wrapper.updateMatrixWorld(true);
 
-  const worldBox = new THREE.Box3().setFromObject(wrapper);
-  const worldSize = new THREE.Vector3();
-  worldBox.getSize(worldSize);
-
-  const bones = [];
+  // Capture exact rest quaternions and world rest frames for universal skeletal acting
+  const boneList = [];
   modelScene.traverse((n) => {
     if (n.isBone) {
       n.userData.restQuat = n.quaternion.clone();
-      bones.push(n);
+      n.userData.restPos = n.position.clone();
+      n.userData.restWorldQuat = new THREE.Quaternion();
+      n.getWorldQuaternion(n.userData.restWorldQuat);
+      n.userData.invRestWorldQuat = n.userData.restWorldQuat.clone().invert();
+      boneList.push(n);
     }
   });
-  const findBone = (substr) => bones.find((b) => b.name.includes(substr)) || null;
-
-  return {
-    wrapper,
-    modelScene,
-    mixer,
-    clipDuration,
-    size: worldSize,
-    scale,
-    findBone,
+  const findBone = (...subs) => {
+    for (const sub of subs) {
+      const b = boneList.find((n) => n.name.toLowerCase().includes(sub.toLowerCase()));
+      if (b) return b;
+    }
+    return null;
   };
+
+  return { wrapper, modelScene, mixer, clipDuration, scale, size, findBone };
 }
 
-function createCharacterRig(asset, baseYaw = 0) {
-  return {
+function createHumanoidRig(asset, baseYaw = 0, opts = {}) {
+  const rig = {
     asset,
-    mixer: asset.mixer,
-    clipDuration: asset.clipDuration,
     baseYaw,
-    headBone: asset.findBone('ORG-head') || asset.findBone('Bip01_Head1'),
+    baseY: opts.baseY || 0,
+    hips: asset.findBone('Hips', 'Pelvis', 'Master'),
+    spine: asset.findBone('Spine_0', 'Spine_4', 'Stomach', 'Spine_011'),
+    spine2: asset.findBone('Spine2', 'Chest_1', 'Spine_013'),
+    neck: asset.findBone('Neck'),
+    head: asset.findBone('Head_0', 'Head1', 'Head'),
+    lArm: asset.findBone('LeftArm', 'L_UpperArm', 'Arm_L_'),
+    lFore: asset.findBone('LeftForeArm', 'L_Forearm', 'Arm_L001'),
+    lHand: asset.findBone('LeftHand', 'L_Hand', 'Hand_L'),
+    rArm: asset.findBone('RightArm', 'R_UpperArm', 'Arm_R_'),
+    rFore: asset.findBone('RightForeArm', 'R_Forearm', 'Arm_R001'),
+    rHand: asset.findBone('RightHand', 'R_Hand', 'Hand_R'),
+    lThigh: asset.findBone('LeftUpLeg', 'L_Thigh', 'Leg_L_'),
+    lCalf: asset.findBone('LeftLeg', 'L_Calf', 'Leg_L001'),
+    rThigh: asset.findBone('RightUpLeg', 'R_Thigh', 'Leg_R_'),
+    rCalf: asset.findBone('RightLeg', 'R_Calf', 'Leg_R001'),
+    lRestDrop: 0,
+    rRestDrop: 0,
+    lUpperDir: new THREE.Vector3(1, 0, 0),
+    rUpperDir: new THREE.Vector3(-1, 0, 0),
+    lElbAxis: new THREE.Vector3(0, -1, 0),
+    rElbAxis: new THREE.Vector3(0, 1, 0),
   };
+
+  // Auto-calibrate rest abduction angle AND exact anatomical elbow hinge axis from rest pose
+  if (rig.lArm && rig.lFore) {
+    rig.lArm.getWorldPosition(_vA);
+    rig.lFore.getWorldPosition(_vB);
+    rig.lUpperDir.copy(_vB).sub(_vA).normalize();
+    rig.lRestDrop = Math.max(0, Math.atan2(Math.abs(rig.lUpperDir.x), -rig.lUpperDir.y) - 0.14);
+    const lEnd = rig.lHand ? (rig.lHand.getWorldPosition(_vA), _vA.clone().sub(_vB).normalize()) : rig.lUpperDir.clone();
+    rig.lElbAxis.crossVectors(lEnd, _axisZ);
+    if (rig.lElbAxis.lengthSq() > 0.001) rig.lElbAxis.normalize();
+    else rig.lElbAxis.set(0, -1, 0);
+  }
+  if (rig.rArm && rig.rFore) {
+    rig.rArm.getWorldPosition(_vA);
+    rig.rFore.getWorldPosition(_vB);
+    rig.rUpperDir.copy(_vB).sub(_vA).normalize();
+    rig.rRestDrop = Math.max(0, Math.atan2(Math.abs(rig.rUpperDir.x), -rig.rUpperDir.y) - 0.14);
+    const rEnd = rig.rHand ? (rig.rHand.getWorldPosition(_vA), _vA.clone().sub(_vB).normalize()) : rig.rUpperDir.clone();
+    rig.rElbAxis.crossVectors(rEnd, _axisZ);
+    if (rig.rElbAxis.lengthSq() > 0.001) rig.rElbAxis.normalize();
+    else rig.rElbAxis.set(0, 1, 0);
+  }
+
+  return rig;
 }
 
-function animateCharacter(rig, t, phase = 0, lookYaw = 0, swayAmp = 0.014) {
+function rotBoneWorld(bone, qWorld) {
+  if (!bone || !bone.userData.restWorldQuat) return;
+  _qD.copy(bone.userData.invRestWorldQuat).multiply(qWorld).multiply(bone.userData.restWorldQuat);
+  bone.quaternion.copy(bone.userData.restQuat).multiply(_qD);
+}
+
+// Universal character-space skeletal pose engine:
+// Character rest frame: +X = left, -X = right, +Y = up, +Z = forward
+function poseHumanoid(rig, t, opts = {}) {
   if (!rig || !rig.asset) return;
-  if (rig.mixer && rig.clipDuration > 0.01) {
-    const localT = (((t + phase) % rig.clipDuration) + rig.clipDuration) % rig.clipDuration;
-    rig.mixer.setTime(localT);
-  } else {
-    const b = Math.sin(t * 2.1 + phase) * 0.018;
-    rig.asset.modelScene.scale.set(1 + b, 1 - b * 0.5, 1 + b);
-  }
-  rig.asset.wrapper.rotation.y = rig.baseYaw + lookYaw + Math.sin(t * 0.85 + phase) * 0.045;
-  rig.asset.wrapper.rotation.z = Math.sin(t * 1.15 + phase) * swayAmp;
+  const phase = opts.phase || 0;
+  const walkAmt = THREE.MathUtils.clamp(opts.walkAmt || 0, 0, 1);
+  const walkSpeed = opts.walkSpeed || 6.4;
+  const lookYaw = opts.lookYaw || 0;
+  const headNod = opts.headNod || 0;
+  const headTilt = opts.headTilt || 0;
+  const torsoLean = opts.torsoLean || 0;
+  const torsoTwist = opts.torsoTwist || 0;
+  const seated = THREE.MathUtils.clamp(opts.seated || 0, 0, 1);
+  const armsCrossed = THREE.MathUtils.clamp(opts.armsCrossed || 0, 0, 1);
+
+  const rArmFwd = THREE.MathUtils.clamp(opts.rArmFwd || 0, -0.35, 1.35);
+  const lArmFwd = THREE.MathUtils.clamp(opts.lArmFwd || 0, -0.35, 1.35);
+  const rArmOut = THREE.MathUtils.clamp(opts.rArmOut || 0, -0.35, 0.55);
+  const lArmOut = THREE.MathUtils.clamp(opts.lArmOut || 0, -0.35, 0.55);
+  const rElbowBase = opts.rElbow !== undefined ? opts.rElbow : 0.22;
+  const lElbowBase = opts.lElbow !== undefined ? opts.lElbow : 0.22;
+
+  const breath = Math.sin(t * 2.2 + phase);
+  const sway = Math.sin(t * 1.05 + phase);
+  const wSin = Math.sin(t * walkSpeed + phase);
+  const wCos = Math.cos(t * walkSpeed + phase);
+
+  // Legs: walk stride OR seated bend
+  const lThighFwd = (wSin * 0.45 * walkAmt) + seated * 1.48;
+  const rThighFwd = (-wSin * 0.45 * walkAmt) + seated * 1.48;
+  const lKneeBack = (Math.max(0, -wCos) * 0.62 * walkAmt) + seated * 1.48;
+  const rKneeBack = (Math.max(0, wCos) * 0.62 * walkAmt) + seated * 1.48;
+
+  _qA.setFromAxisAngle(_axisX, -lThighFwd);
+  rotBoneWorld(rig.lThigh, _qA);
+  _qA.setFromAxisAngle(_axisX, lKneeBack);
+  rotBoneWorld(rig.lCalf, _qA);
+
+  _qA.setFromAxisAngle(_axisX, -rThighFwd);
+  rotBoneWorld(rig.rThigh, _qA);
+  _qA.setFromAxisAngle(_axisX, rKneeBack);
+  rotBoneWorld(rig.rCalf, _qA);
+
+  // Spine & Chest: breathing, organic sway, forward lean, twist
+  const idleSway = sway * 0.024 * (1 - walkAmt * 0.5) * (1 - seated * 0.6);
+  const leanVal = torsoLean + breath * 0.015;
+  _qA.setFromAxisAngle(_axisX, leanVal * 0.5);
+  _qB.setFromAxisAngle(_axisY, torsoTwist * 0.45);
+  _qC.setFromAxisAngle(_axisZ, idleSway);
+  rotBoneWorld(rig.spine, _qA.multiply(_qB).multiply(_qC));
+
+  _qA.setFromAxisAngle(_axisX, leanVal * 0.5);
+  _qB.setFromAxisAngle(_axisY, torsoTwist * 0.55);
+  _qC.setFromAxisAngle(_axisZ, -idleSway * 0.5);
+  rotBoneWorld(rig.spine2, _qA.multiply(_qB).multiply(_qC));
+
+  // Head: deliberate look tracking + nod + tilt
+  const microLook = Math.sin(t * 0.85 + phase * 1.4) * 0.035;
+  _qA.setFromAxisAngle(_axisY, lookYaw + microLook);
+  _qB.setFromAxisAngle(_axisX, headNod + breath * 0.016);
+  _qC.setFromAxisAngle(_axisZ, headTilt);
+  rotBoneWorld(rig.head, _qA.multiply(_qB).multiply(_qC));
+
+  // Arms: counter-swing + custom action + optional crossed-arm stance
+  const armWalkR = wSin * 0.30 * walkAmt;
+  const armWalkL = -wSin * 0.30 * walkAmt;
+  const rFwd = rArmFwd + armWalkR + armsCrossed * 0.32 + breath * 0.014;
+  const lFwd = lArmFwd + armWalkL + armsCrossed * 0.36 + breath * 0.014;
+  const rDrop = rig.rRestDrop - rArmOut + armsCrossed * 0.06 - breath * 0.014;
+  const lDrop = rig.lRestDrop - lArmOut + armsCrossed * 0.06 - breath * 0.014;
+
+  // Right arm: drop around +Z, swing forward around -X, plus subtle inward rotation around +Y
+  _qA.setFromAxisAngle(_axisX, -rFwd);
+  _qB.setFromAxisAngle(_axisZ, rDrop);
+  _qC.setFromAxisAngle(_axisY, armsCrossed * 0.22);
+  rotBoneWorld(rig.rArm, _qA.multiply(_qC).multiply(_qB));
+
+  // Left arm: drop around -Z, swing forward around -X, plus subtle inward rotation around -Y
+  _qA.setFromAxisAngle(_axisX, -lFwd);
+  _qB.setFromAxisAngle(_axisZ, -lDrop);
+  _qC.setFromAxisAngle(_axisY, -armsCrossed * 0.24);
+  rotBoneWorld(rig.lArm, _qA.multiply(_qC).multiply(_qB));
+
+  // Forearms: bend cleanly forward around calibrated anatomical elbow axis, then curl inward across chest when crossed
+  const rElb = THREE.MathUtils.clamp(
+    rElbowBase + Math.max(0, rArmFwd) * 0.32 + armsCrossed * 1.05,
+    0.16,
+    1.55
+  );
+  const lElb = THREE.MathUtils.clamp(
+    lElbowBase + Math.max(0, lArmFwd) * 0.32 + armsCrossed * 1.12,
+    0.16,
+    1.55
+  );
+
+  _qA.setFromAxisAngle(rig.rElbAxis, rElb);
+  _qB.setFromAxisAngle(rig.rUpperDir, -armsCrossed * 1.05);
+  rotBoneWorld(rig.rFore, _qB.multiply(_qA));
+
+  _qA.setFromAxisAngle(rig.lElbAxis, lElb);
+  _qB.setFromAxisAngle(rig.lUpperDir, armsCrossed * 1.10);
+  rotBoneWorld(rig.lFore, _qB.multiply(_qA));
+
+  rig.asset.wrapper.rotation.y = rig.baseYaw + (opts.bodyYaw || 0);
+  const bob = Math.abs(wSin) * 0.028 * walkAmt;
+  rig.asset.wrapper.position.y = (opts.yOverride !== undefined ? opts.yOverride : rig.baseY) + bob - seated * 0.34;
 }
 
-// ---------- 6. Composite Procedural Props & Fallbacks (3–12 Part Groups) ----------
-function createOpenArtCrate(paintingClone, width = 1.45, height = 1.65, depth = 0.56) {
-  const g = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.84, metalness: 0.04 });
-  const trimWoodMat = new THREE.MeshStandardMaterial({ map: TEX.wood, color: 0xd6b07c, roughness: 0.78 });
-  const foamMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.94 });
-  const steelBracketMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.28 });
-
-  // Grounded timber pallet skids (base flush at y = 0.0)
-  for (const sx of [-width * 0.36, 0, width * 0.36]) {
-    const skid = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, depth), trimWoodMat);
-    skid.position.set(sx, 0.04, 0);
-    skid.castShadow = true;
-    skid.receiveShadow = true;
-    g.add(skid);
+// ---------- 6. Pre-Baked Deterministic Rigid-Body & Fluid Physics Solvers ----------
+function bakeStackRainPhysics(count, targetPositions, startDelayFn, dur = 5.5) {
+  const fps = 60;
+  const steps = Math.ceil(dur * fps) + 1;
+  // Store [x, y, z, rx, ry, rz] per body per step
+  const data = new Float32Array(count * steps * 6);
+  const g = -15.5;
+  const states = [];
+  for (let i = 0; i < count; i++) {
+    const tgt = targetPositions[i];
+    const seed = (i * 9301 + 49297) % 233280;
+    const rnd = (seed / 233280) - 0.5;
+    states.push({
+      delay: startDelayFn(i),
+      x: tgt.x + rnd * 0.14,
+      y: 3.8 + (i % 4) * 0.45,
+      z: tgt.z + ((i % 3) - 1) * 0.08,
+      vx: (tgt.x - (tgt.x + rnd * 0.14)) * 1.1,
+      vy: -0.6 - (i % 3) * 0.4,
+      vz: 0,
+      rx: rnd * 0.65,
+      ry: tgt.ry + rnd * 0.9,
+      rz: ((i % 5) - 2) * 0.18,
+      vrx: rnd * 3.8,
+      vry: ((i % 3) - 1) * 2.6,
+      vrz: -rnd * 3.4,
+      tgtX: tgt.x,
+      tgtY: tgt.y,
+      tgtZ: tgt.z,
+      tgtRy: tgt.ry,
+      landed: false,
+    });
   }
-
-  // Crate box body starting cleanly at y = 0.08
-  const basePlate = new THREE.Mesh(new THREE.BoxGeometry(width, 0.05, depth), woodMat);
-  basePlate.position.y = 0.105;
-  basePlate.receiveShadow = true;
-  g.add(basePlate);
-
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(width, height - 0.12, 0.05), woodMat);
-  backWall.position.set(0, 0.12 + (height - 0.12) * 0.5, -depth * 0.5 + 0.025);
-  backWall.castShadow = true;
-  backWall.receiveShadow = true;
-  g.add(backWall);
-
-  const topLid = new THREE.Mesh(new THREE.BoxGeometry(width, 0.05, depth), woodMat);
-  topLid.position.set(0, height - 0.025, 0);
-  topLid.castShadow = true;
-  g.add(topLid);
-
-  for (const sx of [-width * 0.5 + 0.03, width * 0.5 - 0.03]) {
-    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.06, height - 0.12, depth), woodMat);
-    sideWall.position.set(sx, 0.12 + (height - 0.12) * 0.5, 0);
-    sideWall.castShadow = true;
-    sideWall.receiveShadow = true;
-    g.add(sideWall);
-
-    // Steel corner brackets
-    for (const by of [0.16, height - 0.08]) {
-      const brk = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.14), steelBracketMat);
-      brk.position.set(sx, by, depth * 0.5 - 0.05);
-      g.add(brk);
+  const dt = 1 / fps;
+  for (let s = 0; s < steps; s++) {
+    const t = s * dt;
+    for (let i = 0; i < count; i++) {
+      const b = states[i];
+      if (t >= b.delay) {
+        if (!b.landed) {
+          b.vy += g * dt;
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          b.z += b.vz * dt;
+          b.rx += b.vrx * dt;
+          b.ry += b.vry * dt;
+          b.rz += b.vrz * dt;
+          // Damp toward column alignment during fall
+          b.x = THREE.MathUtils.lerp(b.x, b.tgtX, 0.08);
+          b.z = THREE.MathUtils.lerp(b.z, b.tgtZ, 0.08);
+          if (b.y <= b.tgtY) {
+            b.y = b.tgtY;
+            if (Math.abs(b.vy) > 1.35) {
+              b.vy = -b.vy * 0.24;
+              b.vrx *= 0.35;
+              b.vrz *= 0.35;
+            } else {
+              b.vy = 0;
+              b.vx = 0;
+              b.vz = 0;
+              b.x = b.tgtX;
+              b.z = b.tgtZ;
+              b.rx = 0;
+              b.rz = 0;
+              b.ry = b.tgtRy;
+              b.landed = true;
+            }
+          }
+        }
+      }
+      const idx = (s * count + i) * 6;
+      data[idx] = b.x;
+      data[idx + 1] = b.y;
+      data[idx + 2] = b.z;
+      data[idx + 3] = b.rx;
+      data[idx + 4] = b.ry;
+      data[idx + 5] = b.rz;
     }
   }
-
-  // Charcoal foam lining & timber cradle inside
-  const foamPad = new THREE.Mesh(new THREE.BoxGeometry(width - 0.14, 0.06, depth - 0.12), foamMat);
-  foamPad.position.set(0, 0.16, -0.02);
-  g.add(foamPad);
-
-  if (paintingClone) {
-    paintingClone.position.set(0, 0.22, -0.04);
-    g.add(paintingClone);
-  }
-
-  // Animated hinged front timber gate panel (pivots open from left edge)
-  const doorPivot = new THREE.Group();
-  doorPivot.position.set(-width * 0.5 + 0.03, 0.12, depth * 0.5 - 0.025);
-
-  const frontDoor = new THREE.Mesh(new THREE.BoxGeometry(width - 0.06, height - 0.17, 0.045), trimWoodMat);
-  frontDoor.position.set((width - 0.06) * 0.5, (height - 0.17) * 0.5, 0);
-  frontDoor.castShadow = true;
-  frontDoor.receiveShadow = true;
-  doorPivot.add(frontDoor);
-
-  for (const ry of [0.22, height * 0.5 - 0.12, height - 0.34]) {
-    const slat = new THREE.Mesh(new THREE.BoxGeometry(width - 0.1, 0.11, 0.07), woodMat);
-    slat.position.set((width - 0.06) * 0.5, ry, 0.02);
-    doorPivot.add(slat);
-  }
-  const latch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.06), steelBracketMat);
-  latch.position.set(width - 0.12, (height - 0.17) * 0.5, 0.03);
-  doorPivot.add(latch);
-
-  g.add(doorPivot);
-  return { group: g, doorPivot };
+  return { data, count, steps, fps };
 }
 
-function createFreeportBunkerFallback(targetHeight = 4.2) {
+function bakeBlastPhysics(bodiesInit, blastOrigin, dur = 4.5) {
+  const fps = 60;
+  const steps = Math.ceil(dur * fps) + 1;
+  const count = bodiesInit.length;
+  const data = new Float32Array(count * steps * 6);
+  const g = -13.2;
+
+  const states = bodiesInit.map((init, i) => {
+    const dx = init.x - blastOrigin.x;
+    const dy = init.y - blastOrigin.y;
+    const dz = init.z - blastOrigin.z;
+    const dist = Math.max(0.25, Math.hypot(dx, dy, dz));
+    const power = (init.power || 5.2) * (0.82 + ((i * 37) % 10) * 0.045);
+    const dirX = dx / dist + (((i % 5) - 2) * 0.12);
+    const dirZ = dz / dist + (((i % 7) - 3) * 0.12);
+    return {
+      x: init.x,
+      y: init.y,
+      z: init.z,
+      vx: dirX * power,
+      vy: 2.2 + Math.max(0, dy / dist) * power * 0.72 + (i % 4) * 0.65,
+      vz: dirZ * power,
+      rx: init.rx || 0,
+      ry: init.ry || 0,
+      rz: init.rz || 0,
+      vrx: ((i % 7) - 3) * 2.4,
+      vry: ((i % 5) - 2) * 2.8,
+      vrz: ((i % 9) - 4) * 2.1,
+      floorY: init.floorY || 0.06,
+    };
+  });
+
+  const dt = 1 / fps;
+  for (let s = 0; s < steps; s++) {
+    for (let i = 0; i < count; i++) {
+      const b = states[i];
+      if (s > 0) {
+        b.vy += g * dt;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.z += b.vz * dt;
+        b.rx += b.vrx * dt;
+        b.ry += b.vry * dt;
+        b.rz += b.vrz * dt;
+        if (b.y < b.floorY) {
+          b.y = b.floorY;
+          if (Math.abs(b.vy) > 0.75) {
+            b.vy = -b.vy * 0.36;
+            b.vx *= 0.68;
+            b.vz *= 0.68;
+            b.vrx *= 0.55;
+            b.vry *= 0.55;
+            b.vrz *= 0.55;
+          } else {
+            b.vy = 0;
+            b.vx *= 0.86;
+            b.vz *= 0.86;
+            b.vrx *= 0.7;
+            b.vry *= 0.7;
+            b.vrz *= 0.7;
+          }
+        }
+      }
+      const idx = (s * count + i) * 6;
+      data[idx] = b.x;
+      data[idx + 1] = b.y;
+      data[idx + 2] = b.z;
+      data[idx + 3] = b.rx;
+      data[idx + 4] = b.ry;
+      data[idx + 5] = b.rz;
+    }
+  }
+  return { data, count, steps, fps };
+}
+
+function sampleBakedBody(sim, idxBody, age, outObj) {
+  const f = THREE.MathUtils.clamp(age * sim.fps, 0, sim.steps - 1.001);
+  const s0 = Math.floor(f);
+  const s1 = Math.min(sim.steps - 1, s0 + 1);
+  const alpha = f - s0;
+  const o0 = (s0 * sim.count + idxBody) * 6;
+  const o1 = (s1 * sim.count + idxBody) * 6;
+  const d = sim.data;
+  outObj.position.set(
+    d[o0] + (d[o1] - d[o0]) * alpha,
+    d[o0 + 1] + (d[o1 + 1] - d[o0 + 1]) * alpha,
+    d[o0 + 2] + (d[o1 + 2] - d[o0 + 2]) * alpha
+  );
+  outObj.rotation.set(
+    d[o0 + 3] + (d[o1 + 3] - d[o0 + 3]) * alpha,
+    d[o0 + 4] + (d[o1 + 4] - d[o0 + 4]) * alpha,
+    d[o0 + 5] + (d[o1 + 5] - d[o0 + 5]) * alpha
+  );
+}
+
+// ---------- 7. Custom High-Craft 3D Props & Architectural Sets ----------
+function createContinuousFloor(tex, w = 56, d = 56, roughness = 0.42, metalness = 0.16) {
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness, metalness });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = 0;
+  floor.receiveShadow = true;
+  return floor;
+}
+
+function createFakeEdisonBox(scale = 1.0) {
   const g = new THREE.Group();
-  const concreteMat = new THREE.MeshStandardMaterial({ map: TEX.concrete, roughness: 0.9, metalness: 0.05 });
-  const darkConcreteMat = new THREE.MeshStandardMaterial({ map: TEX.concrete, color: 0x333a44, roughness: 0.94 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.82, roughness: 0.34 });
-  const beaconMat = new THREE.MeshBasicMaterial({ color: 0x60a5fa });
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color: 0x111827,
+    metalness: 0.72,
+    roughness: 0.24,
+    clearcoat: 0.6,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.22 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0ea5e9,
+    metalness: 0.1,
+    roughness: 0.12,
+    transparent: true,
+    opacity: 0.34,
+  });
 
-  const W = 7.4, H = targetHeight, D = 5.4;
+  // Hollow shell walls so cutaway / open lid shows empty interior!
+  const bot = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.05, 0.56), bodyMat);
+  bot.position.y = 0.025;
+  bot.castShadow = true;
+  g.add(bot);
 
-  // Heavy concrete plinth foundation (base at y = 0)
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(W + 0.5, 0.24, D + 0.5), darkConcreteMat);
-  plinth.position.y = 0.12;
+  const backW = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.54, 0.05), bodyMat);
+  backW.position.set(0, 0.29, -0.255);
+  backW.castShadow = true;
+  g.add(backW);
+
+  for (const sx of [-0.305, 0.305]) {
+    const side = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.54, 0.56), bodyMat);
+    side.position.set(sx, 0.29, 0);
+    side.castShadow = true;
+    g.add(side);
+  }
+
+  // Front fascia with glowing cartridge slot + brand plate
+  const frontPanel = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.50, 0.045), bodyMat);
+  frontPanel.position.set(0, 0.27, 0.255);
+  frontPanel.material = frontPanel.material.clone();
+  frontPanel.material.transparent = true;
+  g.add(frontPanel);
+
+  const logo = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.13), new THREE.MeshBasicMaterial({ map: TEX.edisonLogo }));
+  logo.position.set(0, 0.42, 0.281);
+  g.add(logo);
+
+  const slot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.06), trimMat);
+  slot.position.set(0, 0.22, 0.258);
+  g.add(slot);
+
+  const ledMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), ledMat);
+  led.position.set(0.18, 0.22, 0.282);
+  g.add(led);
+
+  // Empty interior wiring stub (only 1 cheap dummy wire & empty PCB showing it's fake!)
+  const dummyBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.02, 0.32),
+    new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.7 })
+  );
+  dummyBoard.position.set(0, 0.06, -0.02);
+  g.add(dummyBoard);
+
+  const hollowGlass = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.46, 0.44), glassMat);
+  hollowGlass.position.set(0, 0.28, 0);
+  hollowGlass.visible = false;
+  g.add(hollowGlass);
+
+  // Hinged top lid
+  const lidPivot = new THREE.Group();
+  lidPivot.position.set(0, 0.56, -0.25);
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.055, 0.58), trimMat);
+  lid.position.set(0, 0.025, 0.25);
+  lid.castShadow = true;
+  lidPivot.add(lid);
+  g.add(lidPivot);
+
+  g.scale.setScalar(scale);
+  return { group: g, lidPivot, frontPanel, hollowGlass, ledMat };
+}
+
+function createNanotainerProp() {
+  const g = new THREE.Group();
+  const glass = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.048, 0.24, 18),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe,
+      roughness: 0.1,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.45,
+    })
+  );
+  glass.position.y = 0.12;
+  g.add(glass);
+
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.058, 0.012, 10, 20),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.7, roughness: 0.2 })
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.24;
+  g.add(rim);
+
+  const bloodPool = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.044, 0.042, 0.04, 16),
+    new THREE.MeshPhysicalMaterial({ color: 0x991b1b, roughness: 0.14, clearcoat: 0.9 })
+  );
+  bloodPool.position.y = 0.025;
+  bloodPool.scale.y = 0.05;
+  bloodPool.visible = false;
+  g.add(bloodPool);
+
+  return { group: g, bloodPool };
+}
+
+function createHackedGermanAnalyzer() {
+  const g = new THREE.Group();
+  const whiteChassis = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.34, metalness: 0.14 });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.36, metalness: 0.78 });
+  const pcbMat = new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.65 });
+  const rotorMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.92, roughness: 0.18 });
+  const wireMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 });
+
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.14, 1.06), darkMetal);
+  plinth.position.y = 0.07;
   plinth.receiveShadow = true;
   g.add(plinth);
 
-  // Dark concrete floor interior (so X-ray reveal shows a finished vault interior!)
-  const interiorFloor = new THREE.Mesh(new THREE.BoxGeometry(W - 0.3, 0.06, D - 0.3), darkConcreteMat);
-  interiorFloor.position.y = 0.27;
-  interiorFloor.receiveShadow = true;
-  g.add(interiorFloor);
+  const coreBack = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.02, 0.42), whiteChassis);
+  coreBack.position.set(0, 0.65, -0.26);
+  coreBack.castShadow = true;
+  g.add(coreBack);
 
-  // Rear, left, right, and roof poured-concrete slabs (always opaque)
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(W, H - 0.24, 0.32), concreteMat);
-  backWall.position.set(0, 0.24 + (H - 0.24) * 0.5, -D * 0.5 + 0.16);
-  backWall.castShadow = true;
-  backWall.receiveShadow = true;
-  g.add(backWall);
+  const banner = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.36), new THREE.MeshBasicMaterial({ map: TEX.germanLabel }));
+  banner.position.set(0, 0.96, -0.046);
+  g.add(banner);
 
-  for (const sx of [-W * 0.5 + 0.16, W * 0.5 - 0.16]) {
-    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, H - 0.24, D), concreteMat);
-    sideWall.position.set(sx, 0.24 + (H - 0.24) * 0.5, 0);
-    sideWall.castShadow = true;
-    sideWall.receiveShadow = true;
-    g.add(sideWall);
+  // Exposed internal circuit board & centrifuge rotor
+  const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.64, 0.05), pcbMat);
+  pcb.position.set(-0.32, 0.56, 0.04);
+  g.add(pcb);
+
+  for (let w = 0; w < 4; w++) {
+    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.46, 8), wireMat);
+    wire.rotation.z = 0.45 - w * 0.24;
+    wire.position.set(-0.04, 0.42 + w * 0.10, 0.12);
+    g.add(wire);
   }
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(W + 0.24, 0.28, D + 0.24), darkConcreteMat);
-  roof.position.set(0, H - 0.14, 0);
-  roof.castShadow = true;
-  roof.receiveShadow = true;
-  g.add(roof);
-
-  // Rooftop industrial HVAC chillers & steel parapet vents
-  for (const hx of [-2.0, 0.4, 2.2]) {
-    const hvac = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 1.2), steelMat);
-    hvac.position.set(hx, H + 0.27, -0.6);
-    hvac.castShadow = true;
-    g.add(hvac);
+  const rotorGroup = new THREE.Group();
+  rotorGroup.position.set(0.30, 0.46, 0.16);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 20), rotorMat);
+  rotorGroup.add(disc);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.13, 10), darkMetal);
+    pod.position.set(Math.cos(a) * 0.16, 0.05, Math.sin(a) * 0.16);
+    rotorGroup.add(pod);
   }
+  g.add(rotorGroup);
 
-  // Front windowless armored concrete wall + shutter bay (separate X-ray cutaway material!)
-  const frontMat = new THREE.MeshStandardMaterial({
-    map: TEX.concrete,
-    roughness: 0.88,
-    metalness: 0.06,
-    transparent: false,
-    opacity: 1.0,
-  });
-  const frontBayMat = new THREE.MeshStandardMaterial({
-    color: 0x334155,
-    metalness: 0.78,
-    roughness: 0.38,
-    transparent: false,
-    opacity: 1.0,
-  });
+  // Hinged side doors that swing wide open ("hacked them open")
+  const leftDoorPivot = new THREE.Group();
+  leftDoorPivot.position.set(-0.66, 0.65, 0.42);
+  const leftDoor = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.98, 0.06), whiteChassis);
+  leftDoor.position.set(0.32, 0, 0);
+  leftDoor.castShadow = true;
+  leftDoorPivot.add(leftDoor);
+  g.add(leftDoorPivot);
 
-  const frontGroup = new THREE.Group();
-  const frontWall = new THREE.Mesh(new THREE.BoxGeometry(W - 0.32, H - 0.34, 0.3), frontMat);
-  frontWall.position.set(0, 0.24 + (H - 0.34) * 0.5, D * 0.5 - 0.15);
-  frontWall.castShadow = true;
-  frontWall.receiveShadow = true;
-  frontGroup.add(frontWall);
+  const rightDoorPivot = new THREE.Group();
+  rightDoorPivot.position.set(0.66, 0.65, 0.42);
+  const rightDoor = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.98, 0.06), whiteChassis);
+  rightDoor.position.set(-0.32, 0, 0);
+  rightDoor.castShadow = true;
+  rightDoorPivot.add(rightDoor);
+  g.add(rightDoorPivot);
 
-  // Buttress pilasters + sealed armored cargo door on front facade
-  for (const bx of [-2.8, -1.0, 1.0, 2.8]) {
-    const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.32, H - 0.26, 0.22), frontMat);
-    pilaster.position.set(bx, 0.24 + (H - 0.26) * 0.5, D * 0.5 + 0.05);
-    pilaster.castShadow = true;
-    frontGroup.add(pilaster);
-  }
-  const armoredBay = new THREE.Mesh(new THREE.BoxGeometry(1.65, 2.55, 0.14), frontBayMat);
-  armoredBay.position.set(0, 1.52, D * 0.5 + 0.04);
-  frontGroup.add(armoredBay);
-
-  for (const lx of [-2.1, 2.1]) {
-    const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.18), steelMat);
-    sconce.position.set(lx, 3.25, D * 0.5 + 0.08);
-    frontGroup.add(sconce);
-    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.08), beaconMat);
-    bulb.position.set(lx, 3.18, D * 0.5 + 0.11);
-    frontGroup.add(bulb);
-  }
-
-  g.add(frontGroup);
-  return { group: g, frontWallMats: [frontMat, frontBayMat], frontGroup };
+  return { group: g, leftDoorPivot, rightDoorPivot, rotorGroup };
 }
 
-function createAtmMachineFallback(targetHeight = 2.0) {
+function createSalineBeakerAndVial() {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.32 });
-  const steelMat = new THREE.MeshPhysicalMaterial({ color: 0xcbd5e1, metalness: 0.92, roughness: 0.18, clearcoat: 0.4 });
-  const screenMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-  const cashSlotMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.8 });
-  const accentMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
-
-  // Plinth base (y = 0)
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 0.85), bodyMat);
-  base.position.y = 0.07;
-  base.castShadow = true;
-  g.add(base);
-
-  // Lower armored safe vault cabinet
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.96, 0.76), bodyMat);
-  lower.position.y = 0.62;
-  lower.castShadow = true;
-  g.add(lower);
-
-  // Slanted brushed-steel console face & glowing terminal display
-  const upper = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.72, 0.66), steelMat);
-  upper.position.set(0, 1.46, -0.04);
-  upper.castShadow = true;
-  g.add(upper);
-
-  const screenBezel = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.42, 0.06), bodyMat);
-  screenBezel.position.set(0, 1.48, 0.30);
-  g.add(screenBezel);
-
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.32), screenMat);
-  screen.position.set(0, 1.48, 0.335);
-  g.add(screen);
-
-  // Illuminated top hood & status bar
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.16, 0.78), bodyMat);
-  hood.position.set(0, 1.92, 0.02);
-  g.add(hood);
-  const statusLed = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.045, 0.04), accentMat);
-  statusLed.position.set(0, 1.88, 0.41);
-  g.add(statusLed);
-
-  // Cash dispenser chute & keypad shelf
-  const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.08, 0.24), steelMat);
-  shelf.position.set(0, 1.12, 0.38);
-  g.add(shelf);
-  const slot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.08), cashSlotMat);
-  slot.position.set(0, 0.95, 0.38);
-  g.add(slot);
-
-  g.scale.setScalar(targetHeight / 2.0);
-  return g;
-}
-
-function createLaserScannerArch() {
-  const g = new THREE.Group();
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.25 });
-  const brassTrimMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.9, roughness: 0.22 });
-  const redBeaconMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-  const greenBeaconMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
-
-  for (const sx of [-0.66, 0.66]) {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.25, 0.22), steelMat);
-    col.position.set(sx, 1.125, 0);
-    col.castShadow = true;
-    g.add(col);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.32), brassTrimMat);
-    foot.position.set(sx, 0.04, 0);
-    g.add(foot);
-  }
-  const crossbar = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.16, 0.26), steelMat);
-  crossbar.position.set(0, 2.25, 0);
-  g.add(crossbar);
-
-  const statusBar = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.06, 0.06), redBeaconMat);
-  statusBar.position.set(0, 2.25, 0.14);
-  g.add(statusBar);
-
-  const laserSheet = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.22, 0.045),
-    new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
-  );
-  laserSheet.position.set(0, 2.02, 0.08);
-  laserSheet.visible = false;
-  g.add(laserSheet);
-
-  return { group: g, statusBar, redBeaconMat, greenBeaconMat, laserSheet };
-}
-
-function createVaultDoorAssembly() {
-  const g = new THREE.Group();
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.86, roughness: 0.32 });
-  const steelDoorMat = new THREE.MeshPhysicalMaterial({ color: 0x64748b, metalness: 0.92, roughness: 0.24, clearcoat: 0.3 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.9, roughness: 0.22 });
-
-  // Outer armored wall portal (left, right, top lintel leaving central 2.8m opening)
-  for (const sx of [-2.15, 2.15]) {
-    const wallSide = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3.8, 0.5), frameMat);
-    wallSide.position.set(sx, 1.9, 0);
-    wallSide.castShadow = true;
-    wallSide.receiveShadow = true;
-    g.add(wallSide);
-  }
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.9, 0.5), frameMat);
-  lintel.position.set(0, 3.35, 0);
-  g.add(lintel);
-
-  // Heavy steel hinge pivot on left side (x = -1.4)
-  const doorPivot = new THREE.Group();
-  doorPivot.position.set(-1.4, 0, 0.26);
-
-  const doorSlab = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.9, 0.26), steelDoorMat);
-  doorSlab.position.set(1.4, 1.45, -0.13);
-  doorSlab.castShadow = true;
-  doorSlab.receiveShadow = true;
-  doorPivot.add(doorSlab);
-
-  for (const hy of [0.55, 2.35]) {
-    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.28, 12), brassMat);
-    hinge.position.set(0.04, hy, 0.02);
-    doorPivot.add(hinge);
-  }
-
-  // Multi-spoke locking wheel mounted on door front
-  const wheelGroup = new THREE.Group();
-  wheelGroup.position.set(1.4, 1.45, 0.05);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.045, 10, 28), brassMat);
-  wheelGroup.add(rim);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.1, 16), brassMat);
-  hub.rotation.x = Math.PI / 2;
-  wheelGroup.add(hub);
-  for (let s = 0; s < 3; s++) {
-    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.82, 8), brassMat);
-    spoke.rotation.z = (s / 3) * Math.PI;
-    wheelGroup.add(spoke);
-  }
-  doorPivot.add(wheelGroup);
-  g.add(doorPivot);
-
-  return { group: g, doorPivot, wheelGroup };
-}
-
-function createMagnifyingGlass() {
-  const g = new THREE.Group();
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.92, roughness: 0.2 });
-  const handleMat = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.65 });
-  const lensMat = new THREE.MeshPhysicalMaterial({
-    color: 0xdbeafe,
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe0f2fe,
+    roughness: 0.08,
     transparent: true,
-    opacity: 0.38,
-    roughness: 0.06,
-    clearcoat: 1.0,
-    depthWrite: false,
+    opacity: 0.42,
+  });
+  const waterMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8,
+    roughness: 0.08,
+    transparent: true,
+    opacity: 0.62,
   });
 
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.024, 12, 32), brassMat);
-  g.add(ring);
-  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.015, 24), lensMat);
-  lens.rotation.x = Math.PI / 2;
-  g.add(lens);
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.34, 12), handleMat);
-  handle.position.set(0, -0.34, 0);
-  g.add(handle);
-  return g;
-}
+  // Saline bottle/beaker tilted on arm
+  const bottleGroup = new THREE.Group();
+  bottleGroup.position.set(-0.26, 0.56, 0);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 18), glassMat);
+  bottleGroup.add(body);
+  const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.24, 16), waterMat);
+  liq.position.y = -0.03;
+  bottleGroup.add(liq);
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.10), new THREE.MeshBasicMaterial({ map: TEX.salineLabel }));
+  label.position.set(0, 0.02, 0.114);
+  bottleGroup.add(label);
+  const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.032, 0.14, 12), glassMat);
+  spout.position.set(0.08, 0.20, 0);
+  spout.rotation.z = -0.75;
+  bottleGroup.add(spout);
+  g.add(bottleGroup);
 
-function createTaxLedger(includeStamp = true) {
-  const g = new THREE.Group();
-  const coverMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.2 });
-  const pageMat = new THREE.MeshStandardMaterial({ map: TEX.ledgerPage, roughness: 0.85 });
-
-  const cover = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.03, 0.58), coverMat);
-  cover.position.y = 0.015;
-  cover.castShadow = true;
-  g.add(cover);
-
-  for (const px of [-0.21, 0.21]) {
-    const page = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.028, 0.52), pageMat);
-    page.position.set(px, 0.044, 0);
-    page.castShadow = true;
-    g.add(page);
-  }
-
-  // Red circular seal stamp mark on right page
-  const stampMark = new THREE.Mesh(
-    new THREE.RingGeometry(0.065, 0.11, 24),
-    new THREE.MeshBasicMaterial({ color: 0xdc2626, side: THREE.DoubleSide })
+  // Target blood dilution vial on stand
+  const vialGroup = new THREE.Group();
+  vialGroup.position.set(0.16, 0, 0);
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.06, 16), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.3 }));
+  stand.position.y = 0.03;
+  vialGroup.add(stand);
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.32, 16), glassMat);
+  tube.position.y = 0.22;
+  vialGroup.add(tube);
+  const redDrop = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.046, 0.046, 0.032, 14),
+    new THREE.MeshPhysicalMaterial({ color: 0xb91c1c, roughness: 0.16 })
   );
-  stampMark.rotation.x = -Math.PI / 2;
-  stampMark.position.set(0.24, 0.061, 0.1);
-  stampMark.scale.setScalar(0.001);
-  stampMark.visible = false;
-  g.add(stampMark);
+  redDrop.position.y = 0.08;
+  vialGroup.add(redDrop);
+  const dilutedFill = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.048, 0.048, 0.22, 14),
+    new THREE.MeshPhysicalMaterial({ color: 0xfb7185, roughness: 0.14, transparent: true, opacity: 0.72 })
+  );
+  dilutedFill.position.y = 0.09;
+  dilutedFill.scale.y = 0.02;
+  dilutedFill.visible = false;
+  vialGroup.add(dilutedFill);
+  g.add(vialGroup);
 
-  let stamper = null;
-  if (includeStamp) {
-    stamper = new THREE.Group();
-    stamper.position.set(0.24, 0.36, 0.1);
-    const stampBrass = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.92, roughness: 0.2 });
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.035, 0.16, 16), coverMat);
-    grip.position.y = 0.12;
-    stamper.add(grip);
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.045, 20), stampBrass);
-    pad.position.y = 0.022;
-    pad.castShadow = true;
-    stamper.add(pad);
-    g.add(stamper);
+  // Falling saline droplets
+  const drops = [];
+  for (let i = 0; i < 10; i++) {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), waterMat);
+    d.visible = false;
+    g.add(d);
+    drops.push(d);
   }
-  return { group: g, stampMark, stamper };
+
+  return { group: g, bottleGroup, dilutedFill, drops };
 }
 
-function createMechanicalFlipPlaque() {
+function createClinicalChair() {
   const g = new THREE.Group();
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.92, roughness: 0.2 });
-  const standMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.35 });
-
-  // Heavy weighted desk stand (base flush at y = 0)
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.06, 0.42), standMat);
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 });
+  const padMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.06, 20), frameMat);
   base.position.y = 0.03;
-  base.castShadow = true;
   g.add(base);
-
-  for (const sx of [-0.38, 0.38]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.44, 12), brassMat);
-    post.position.set(sx, 0.26, 0);
-    g.add(post);
-  }
-
-  // Flipping mechanical card axle at y = 0.32
-  const flipAxle = new THREE.Group();
-  flipAxle.position.set(0, 0.32, 0);
-
-  const cardBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.04), brassMat);
-  cardBody.castShadow = true;
-  flipAxle.add(cardBody);
-
-  const face10K = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.64, 0.30),
-    new THREE.MeshBasicMaterial({ map: TEX.plaque10K })
-  );
-  face10K.position.z = 0.022;
-  flipAxle.add(face10K);
-
-  const face10M = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.64, 0.30),
-    new THREE.MeshBasicMaterial({ map: TEX.plaque10M })
-  );
-  face10M.position.z = -0.022;
-  face10M.rotation.y = Math.PI;
-  flipAxle.add(face10M);
-
-  g.add(flipAxle);
-  return { group: g, flipAxle };
-}
-
-function createTaxBarrierGate(chevronCount = 1) {
-  const g = new THREE.Group();
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.3 });
-  const redLaserMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.82 });
-  const shieldGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xdc2626,
-    transparent: true,
-    opacity: 0.24,
-    roughness: 0.15,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-
-  // Heavy wheeled base + armored crimson gate arch
-  const skid = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 1.9), steelMat);
-  skid.position.y = 0.06;
-  skid.castShadow = true;
-  g.add(skid);
-
-  for (const sz of [-0.82, 0.82]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.15, 0.16), steelMat);
-    post.position.set(0, 1.12, sz);
-    post.castShadow = true;
-    g.add(post);
-  }
-  const topBeam = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 1.9), steelMat);
-  topBeam.position.set(0, 2.24, 0);
-  g.add(topBeam);
-
-  const glassWall = new THREE.Mesh(new THREE.PlaneGeometry(1.52, 2.02), shieldGlassMat);
-  glassWall.rotation.y = Math.PI / 2;
-  glassWall.position.set(0, 1.15, 0);
-  g.add(glassWall);
-
-  for (let c = 0; c < chevronCount; c++) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 1.48), redLaserMat);
-    bar.position.set(-0.04, 0.68 + c * 0.48, 0);
-    g.add(bar);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 14), frameMat);
+  stem.position.y = 0.24;
+  g.add(stem);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.09, 0.52), padMat);
+  seat.position.set(0, 0.48, 0.02);
+  seat.castShadow = true;
+  seat.receiveShadow = true;
+  g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.68, 0.09), padMat);
+  back.position.set(0, 0.82, -0.22);
+  back.rotation.x = -0.10;
+  back.castShadow = true;
+  g.add(back);
+  for (const sx of [-0.30, 0.30]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.44), frameMat);
+    arm.position.set(sx, 0.68, 0.04);
+    g.add(arm);
   }
   return g;
 }
 
-function createCustomsBarrierGate() {
+function createGavelAssembly() {
   const g = new THREE.Group();
-  const boxMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.36 });
-  const armMat = new THREE.MeshStandardMaterial({ map: TEX.stripe, roughness: 0.45 });
-  const redLamp = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const woodMat = new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.35, metalness: 0.12 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.92, roughness: 0.2 });
 
-  const motor = new THREE.Mesh(new THREE.BoxGeometry(0.44, 1.05, 0.44), boxMat);
-  motor.position.y = 0.525;
-  motor.castShadow = true;
-  g.add(motor);
+  const block = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.10, 24), woodMat);
+  block.position.y = 0.05;
+  block.receiveShadow = true;
+  g.add(block);
 
-  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.12, 12), redLamp);
-  beacon.position.y = 1.1;
-  g.add(beacon);
+  const pivot = new THREE.Group();
+  pivot.position.set(0.32, 0.14, 0);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 0.56, 12), woodMat);
+  handle.rotation.z = Math.PI / 2;
+  handle.position.x = -0.24;
+  pivot.add(handle);
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.26, 16), woodMat);
+  head.rotation.x = Math.PI / 2;
+  head.position.set(-0.50, 0, 0);
+  head.castShadow = true;
+  pivot.add(head);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.094, 0.094, 0.04, 16), brassMat);
+  band.rotation.x = Math.PI / 2;
+  band.position.set(-0.50, 0, 0);
+  pivot.add(band);
+  g.add(pivot);
 
-  const armPivot = new THREE.Group();
-  armPivot.position.set(0, 0.88, 0.24);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.11, 0.08), armMat);
-  arm.position.x = 1.9;
-  arm.castShadow = true;
-  armPivot.add(arm);
-  g.add(armPivot);
-
-  return { group: g, armPivot };
+  return { group: g, pivot };
 }
 
-// ---------- 7. World Construction (7 Distinct Grounded Sets) ----------
-const POS = {
-  lobby: new THREE.Vector3(0, 0, 0),
-  airport: new THREE.Vector3(80, 0, 0),
-  vault: new THREE.Vector3(180, 0, 0),
-  transit: new THREE.Vector3(260, 0, 0),
-  appraisal: new THREE.Vector3(340, 0, 0),
-  museum: new THREE.Vector3(420, 0, 0),
-};
+function createGlassMonumentShell() {
+  const g = new THREE.Group();
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8,
+    metalness: 0.15,
+    roughness: 0.1,
+    transparent: true,
+    opacity: 0.28,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.92, roughness: 0.2 });
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.18, 1.8), new THREE.MeshStandardMaterial({ map: TEX.marbleDark, roughness: 0.3 }));
+  plinth.position.y = 0.09;
+  plinth.receiveShadow = true;
+  g.add(plinth);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.3, 1.5), glassMat);
+  frame.position.y = 1.33;
+  g.add(frame);
+  for (const sx of [-0.96, 0.96]) {
+    for (const sz of [-0.76, 0.76]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.35, 10), goldMat);
+      col.position.set(sx, 1.35, sz);
+      g.add(col);
+    }
+  }
+  return g;
+}
 
+// ---------- 8. World & State Timeline Definition ----------
 const WORLD = {
   ready: false,
-  lobbyGroup: new THREE.Group(),
-  lobbyBillionaire: null,
-  lobbyPaintingGroup: null,
-  taxLaserArch: null,
-  lobbyTaxPile: null,
-  lobbyTaxStacks: [],
-  lobbyTaxSeal: null,
-  lobbyDustMotes: null,
-  lobbyDustSeeds: [],
-  taxDissolveParticles: null,
-  taxDissolveSeeds: [],
-
-  airportGroup: new THREE.Group(),
-  airplane: null,
-  bunker: null,
-  atmMachine: null,
-  atmStreamBundles: [],
-  guards: [],
-  billionaireEnd: null,
-
-  vaultGroup: new THREE.Group(),
-  vaultDoor: null,
-  vaultOpenCrates: [],
-  vaultMotes: null,
-  vaultMoteSeeds: [],
-
-  transitGroup: new THREE.Group(),
-  transitShield: null,
-  transitBarriers: [],
-  transitSparks: null,
-  transitSparkSeeds: [],
-
-  appraisalGroup: new THREE.Group(),
-  appraisalCrate: null,
-  appraiser: null,
-  magGlass: null,
-  appraisalLedger: null,
-  flipPlaque: null,
-
-  museumGroup: new THREE.Group(),
-  museumCrate: null,
-  museumLedger: null,
-  govTaxStacks: [],
-  govTaxGroup: null,
-  billionaireVaultStacks: [],
-  museumDust: null,
-  museumDustSeeds: [],
+  beats: [],
+  camTarget: new THREE.Vector3(0, 1.1, 0),
+  shake: 0,
 };
 
-async function initWorld() {
-  const available = await fetchManifest();
-  const tryLoad = async (filename, targetHeight, preRot = null, scaleByHeight = false) => {
-    if (!available.has(filename)) return null;
-    try {
-      return await loadNormalizedGLB(`/models/${filename}`, targetHeight, preRot, scaleByHeight);
-    } catch (err) {
-      console.warn(`Failed loading ${filename}:`, err);
-      return null;
-    }
-  };
+const STATE = {
+  // Beat 1 (0 - 10.5s)
+  lancetStrike: 0,
+  dropSwell: 0,
+  dropFall: 0,
+  boxXray: 0,
+  investorWalk: 0,
+  investorHand: 0,
+  cashRainAge: -1,
+  // Beat 2 (10.5 - 21.5s)
+  investorNod: 0,
+  engTyping: 0,
+  engPushBtn: 0,
+  beamPulse: 0,
+  screenFlip: 0,
+  // Beat 3 (21.5 - 33.5s)
+  crateOpen: 0,
+  machineHackOpen: 0,
+  salinePour: 0,
+  rotorSpin: 0,
+  techPipette: 0,
+  // Beat 4 (33.5 - 41.0s)
+  potassiumSpike: 0,
+  patientShock: 0,
+  // Beat 5 (41.0 - 50.5s)
+  whistleRaise: 0,
+  escortWalk: 0,
+  gavelSlam: 0,
+  ndaRain: 0,
+  // Beat 6 (50.5 - 59.5s)
+  assistantTap: 0,
+  emailLaunch: 0,
+  blastAge: -1,
+  // Beat 7 (59.5 - 67.0s)
+  vaultSweep: 0,
+  finaleVoice: 0,
+  finaleBoxSmoke: 0,
+};
 
+// Apply black turtleneck collar onto Neck bone of rigged_female.glb
+function attachTurtleneckCollar(rig) {
+  if (!rig || !rig.neck) return;
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.88, metalness: 0.05 });
+  const neckCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 0.11, 20), collarMat);
+  neckCollar.position.set(0, 0.03, 0);
+  rig.neck.add(neckCollar);
+}
+
+async function initWorld() {
   const [
-    buildingLobbyAsset,
-    buildingMuseumAsset,
-    buildingCityAsset,
-    bunkerAsset,
-    airplaneAsset,
-    airplaneTransitAsset,
-    paintingAsset,
-    crateAsset,
-    moneyAsset,
-    atmAsset,
-    lobbyBillionaireAsset,
-    appraiserAsset,
-    guard1Asset,
-    guard2Asset,
-    billionaireAsset,
+    fingerTemplate,
+    investorTemplate,
+    moneyTemplate,
+    labTemplate,
+    scientistTemplate,
+    patientTemplate,
+    founderTemplate,
+    crateTemplate,
+    buildingTemplate,
+    iphoneTemplate,
   ] = await Promise.all([
-    tryLoad('building.glb', 5.0),
-    tryLoad('building.glb', 5.0),
-    tryLoad('building.glb', 5.0),
-    tryLoad('old_industrial_building.glb', 4.2),
-    tryLoad('airplane.glb', 1.4, new THREE.Euler(-Math.PI / 2, 0, 0), true),
-    tryLoad('airplane.glb', 0.85, new THREE.Euler(-Math.PI / 2, 0, 0), true),
-    tryLoad('painting_frame.glb', 1.6, new THREE.Euler(Math.PI / 2, 0, 0)),
-    tryLoad('shipping_crate.glb', 1.8),
-    tryLoad('money_stack.glb', 0.35),
-    tryLoad('atm_machine.glb', 2.0),
-    tryLoad('chobby_bun.glb', 1.75),
-    tryLoad('chobby_bun.glb', 1.75),
-    tryLoad('chobby_bun.glb', 1.75),
-    tryLoad('chobby_bun.glb', 1.75),
-    tryLoad('chobby_bun.glb', 1.75),
+    loadNormalizedGLB('/models/finger.glb', 1.95, { preRotEuler: new THREE.Euler(0, -Math.PI * 0.5, 0), scaleByHeight: false }),
+    loadNormalizedGLB('/models/indian_man_in_suit.glb', 1.78),
+    loadNormalizedGLB('/models/money_stack.glb', 0.34, { scaleByHeight: false }),
+    loadNormalizedGLB('/models/sci_fi_science_lab.glb', 4.6, { playAllClips: true }),
+    loadNormalizedGLB('/models/scientist.glb', 1.72),
+    loadNormalizedGLB('/models/female2.glb', 1.66, {
+      hideMaterialNames: ['Cigarettes'],
+      materialOverrides: { Clothes: { color: 0xbae6fd, roughness: 0.72 } },
+    }),
+    loadNormalizedGLB('/models/rigged_female.glb', 1.68, {
+      materialOverrides: { Cloth: { color: 0x0b0d12, roughness: 0.88, metalness: 0.06, clearMap: true } },
+    }),
+    loadNormalizedGLB('/models/shipping_crate.glb', 0.92, { scaleByHeight: false }),
+    loadNormalizedGLB('/models/building.glb', 4.2),
+    loadNormalizedGLB('/models/iphone.glb', 0.28),
   ]);
 
-  const moneyTemplate = moneyAsset
-    ? moneyAsset.wrapper
-    : (() => {
-        const m = new THREE.Mesh(
-          new THREE.BoxGeometry(0.18, 0.1, 0.35),
-          new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.6 })
-        );
-        m.position.y = 0.05;
-        const g = new THREE.Group();
-        g.add(m);
-        return g;
-      })();
-
-  const cloneMoney = (s = 1) => {
-    const m = moneyTemplate.clone(true);
-    m.scale.setScalar(s);
+  const spawnMoney = (sc = 1.0) => {
+    const m = moneyTemplate.wrapper.clone();
+    m.scale.setScalar(sc);
     return m;
   };
 
-  const clonePainting = (s = 1) => {
-    if (!paintingAsset) {
-      const f = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.5, 0.08), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
-      f.position.y = 0.75;
-      const g = new THREE.Group();
-      g.add(f);
-      return g;
-    }
-    const p = paintingAsset.wrapper.clone(true);
-    p.scale.setScalar(s);
-    return p;
-  };
+  // ===========================================================================
+  // BEAT 1 (0 - 10.5s): Macro Fingertip Drop -> Fake Box -> Billionaires & $9B
+  // ===========================================================================
+  const b1 = new THREE.Group();
+  b1.add(createContinuousFloor(TEX.marbleDark, 56, 56, 0.32, 0.16));
 
-  const cloneCrate = (s = 1) => {
-    if (!crateAsset) {
-      const c = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.8, 1.4), new THREE.MeshStandardMaterial({ map: TEX.wood }));
-      c.position.y = 0.9;
-      const g = new THREE.Group();
-      g.add(c);
-      return g;
-    }
-    const c = crateAsset.wrapper.clone(true);
-    c.scale.setScalar(s);
-    return c;
-  };
+  const b1Pedestal = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.15, 1.25, 0.58, 32),
+    new THREE.MeshStandardMaterial({ map: TEX.marbleDark, roughness: 0.28, metalness: 0.22 })
+  );
+  b1Pedestal.position.set(0, 0.29, 0);
+  b1Pedestal.receiveShadow = true;
+  b1.add(b1Pedestal);
 
-  // =========================================================================
-  // SHOT 1: LUXURY CORPORATE MARBLE LOBBY & $5B PAINTING HOOK (POS.lobby)
-  // =========================================================================
-  WORLD.lobbyGroup.position.copy(POS.lobby);
-  const darkMarbleMat = new THREE.MeshPhysicalMaterial({ map: TEX.marbleDark, roughness: 0.22, metalness: 0.12, clearcoat: 0.58 });
-  const lightMarbleMat = new THREE.MeshStandardMaterial({ map: TEX.marbleLight, roughness: 0.35, metalness: 0.08 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.9, roughness: 0.2 });
+  const b1Cone = makeLightCone(0.32, 1.35, 4.4, 0x38bdf8, 0.06);
+  b1Cone.position.set(0, 4.4, 0.15);
+  b1.add(b1Cone);
 
-  const lobbyFloor = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.2, 20), darkMarbleMat);
-  lobbyFloor.position.set(0, -0.1, 2.0);
-  lobbyFloor.receiveShadow = true;
-  WORLD.lobbyGroup.add(lobbyFloor);
+  // Macro fingertip entering horizontally from left edge so fingertip pad aligns at x = -0.082, y = 1.522
+  const b1Finger = fingerTemplate.wrapper;
+  b1Finger.position.set(-0.86, 1.44, 0.22);
+  b1.add(b1Finger);
 
-  // Central marble gallery pier flanked by floor-to-ceiling tinted glass atrium bays
-  const lobbyCenterPier = new THREE.Mesh(new THREE.BoxGeometry(3.6, 5.2, 0.3), lightMarbleMat);
-  lobbyCenterPier.position.set(0, 2.6, -4.6);
-  lobbyCenterPier.receiveShadow = true;
-  WORLD.lobbyGroup.add(lobbyCenterPier);
+  // Chrome lancet pricker below fingertip pad
+  const b1Lancet = new THREE.Mesh(
+    new THREE.ConeGeometry(0.034, 0.22, 12),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.15 })
+  );
+  b1Lancet.position.set(-0.08, 1.24, 0.22);
+  b1.add(b1Lancet);
 
-  const atriumGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0f172a,
-    transparent: true,
-    opacity: 0.16,
+  // Viscous crimson blood droplet
+  const bloodMat = new THREE.MeshPhysicalMaterial({
+    color: 0xb91c1c,
+    emissive: 0x450a0a,
+    emissiveIntensity: 0.35,
     roughness: 0.08,
-    metalness: 0.1,
+    metalness: 0.05,
     clearcoat: 1.0,
-    depthWrite: false,
   });
-  for (const sx of [-3.1, 3.1]) {
-    const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 4.9), atriumGlassMat);
-    glassPane.position.set(sx, 2.55, -4.6);
-    WORLD.lobbyGroup.add(glassPane);
-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.12, 5.1, 0.22), brassMat);
-    mullion.position.set(sx, 2.55, -4.6);
-    WORLD.lobbyGroup.add(mullion);
-  }
-  const lobbyHeaderBeam = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.45, 0.35), darkMarbleMat);
-  lobbyHeaderBeam.position.set(0, 4.95, -4.6);
-  WORLD.lobbyGroup.add(lobbyHeaderBeam);
+  const b1BloodDrop = new THREE.Mesh(new THREE.SphereGeometry(0.052, 20, 16), bloodMat);
+  b1BloodDrop.position.set(-0.08, 1.50, 0.22);
+  b1.add(b1BloodDrop);
 
-  for (const sx of [-4.4, 4.4]) {
-    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 5.2, 18), darkMarbleMat);
-    sideWall.position.set(sx, 2.6, 2.0);
-    sideWall.receiveShadow = true;
-    WORLD.lobbyGroup.add(sideWall);
-    // Fluted marble pilasters + warm brass wall sconces along corridor
-    for (let pz = -3.0; pz <= 7.0; pz += 2.5) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 5.0, 14), lightMarbleMat);
-      col.position.set(sx * 0.92, 2.5, pz);
-      col.castShadow = true;
-      WORLD.lobbyGroup.add(col);
+  // Nanotainer catching the drop
+  const b1Nano = createNanotainerProp();
+  b1Nano.group.position.set(-0.08, 0.58, 0.22);
+  b1.add(b1Nano.group);
 
-      const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.14), brassMat);
-      sconce.position.set(sx * 0.88, 2.8, pz);
-      WORLD.lobbyGroup.add(sconce);
-      const glow = new THREE.Mesh(
-        new THREE.BoxGeometry(0.05, 0.22, 0.10),
-        new THREE.MeshBasicMaterial({ color: 0xffdf9a })
-      );
-      glow.position.set(sx * 0.86, 2.8, pz);
-      WORLD.lobbyGroup.add(glow);
-    }
-  }
+  // Fake black Edison box (hollow inside when cutaway!)
+  const b1Edison = createFakeEdisonBox(1.0);
+  b1Edison.group.position.set(0.34, 0.58, -0.15);
+  b1.add(b1Edison.group);
 
-  // Open coffered ceiling ribs (castShadow=false so overhead keyLight illuminates the marble corridor)
-  const coveGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe2a6 });
-  for (let cz = -3.5; cz <= 6.5; cz += 2.5) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.26, 0.36), darkMarbleMat);
-    beam.position.set(0, 5.05, cz);
-    beam.castShadow = false;
-    WORLD.lobbyGroup.add(beam);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.04, 0.12), coveGlowMat);
-    strip.position.set(0, 4.90, cz);
-    WORLD.lobbyGroup.add(strip);
-  }
+  // Founder in black turtleneck beside fake machine
+  const b1FounderAsset = await loadNormalizedGLB('/models/rigged_female.glb', 1.68, {
+    materialOverrides: { Cloth: { color: 0x0b0d12, roughness: 0.88, metalness: 0.06, clearMap: true } },
+  });
+  const b1Founder = createHumanoidRig(b1FounderAsset, 0.35);
+  attachTurtleneckCollar(b1Founder);
+  b1FounderAsset.wrapper.position.set(-0.78, 0, -0.38);
+  b1.add(b1FounderAsset.wrapper);
 
-  if (buildingLobbyAsset) {
-    buildingLobbyAsset.wrapper.position.set(2.8, 0, -7.8);
-    WORLD.lobbyGroup.add(buildingLobbyAsset.wrapper);
-  }
+  // Two billionaire investors (indian_man_in_suit.glb)
+  const b1Inv1Asset = await loadNormalizedGLB('/models/indian_man_in_suit.glb', 1.78);
+  const b1Inv1 = createHumanoidRig(b1Inv1Asset, -0.52);
+  b1Inv1Asset.wrapper.position.set(1.65, 0, 0.35);
+  b1.add(b1Inv1Asset.wrapper);
 
-  // Towering stacks of $5B profit on illuminated marble-and-brass display pedestals
-  for (let side of [-1, 1]) {
-    for (let row = 0; row < 3; row++) {
-      const px = side * 1.48;
-      const pz = 5.2 - row * 2.4;
-      const plinthH = 0.44 + row * 0.08;
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.84, plinthH, 0.84), darkMarbleMat);
-      plinth.position.set(px, plinthH * 0.5, pz);
-      plinth.castShadow = true;
-      plinth.receiveShadow = true;
-      WORLD.lobbyGroup.add(plinth);
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.045, 0.88), brassMat);
-      trim.position.set(px, plinthH + 0.022, pz);
-      WORLD.lobbyGroup.add(trim);
+  const b1Inv2Asset = await loadNormalizedGLB('/models/indian_man_in_suit.glb', 1.76);
+  const b1Inv2 = createHumanoidRig(b1Inv2Asset, -0.78);
+  b1Inv2Asset.wrapper.position.set(2.05, 0, -0.45);
+  b1.add(b1Inv2Asset.wrapper);
 
-      const bundleCount = 12 + row * 4;
-      for (let st = 0; st < bundleCount; st++) {
-        const b = cloneMoney(1.26);
-        b.position.set(
-          px + (st % 2 - 0.5) * 0.22,
-          plinthH + 0.045 + Math.floor(st / 2) * 0.105,
-          pz + ((Math.floor(st / 2) % 2) - 0.5) * 0.12
-        );
-        b.rotation.y = (st * 0.31) % 0.65 - 0.3;
-        WORLD.lobbyGroup.add(b);
-      }
-    }
-  }
-
-  // Centerpiece Luxury Stage Credenza (y = 0.72 top, generous depth for Z-glide into arch)
-  const credenza = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.72, 1.75), darkMarbleMat);
-  credenza.position.set(0, 0.36, -3.55);
-  credenza.castShadow = true;
-  credenza.receiveShadow = true;
-  WORLD.lobbyGroup.add(credenza);
-  const credenzaTrim = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.04, 1.79), brassMat);
-  credenzaTrim.position.set(0, 0.72, -3.55);
-  WORLD.lobbyGroup.add(credenzaTrim);
-
-  // Tax Scanner Arch on Left-Center of stage (x = -0.52, y = 0.74, z = -3.85)
-  WORLD.taxLaserArch = createLaserScannerArch();
-  WORLD.taxLaserArch.group.position.set(-0.52, 0.74, -3.85);
-  WORLD.lobbyGroup.add(WORLD.taxLaserArch.group);
-
-  // Masterpiece Painting on Brass Gallery Easel that slides straight back into the Scanner Arch
-  WORLD.lobbyPaintingGroup = new THREE.Group();
-  WORLD.lobbyPaintingGroup.position.set(-0.52, 0.74, -2.92);
-  const easelBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.12, 0.34), brassMat);
-  easelBase.position.y = 0.06;
-  easelBase.castShadow = true;
-  WORLD.lobbyPaintingGroup.add(easelBase);
-  const heroPainting = clonePainting(0.76);
-  heroPainting.position.set(0, 0.12, 0);
-  WORLD.lobbyPaintingGroup.add(heroPainting);
-  WORLD.lobbyGroup.add(WORLD.lobbyPaintingGroup);
-
-  const galleryCone = makeLightCone(0.14, 1.45, 3.8, 0xffe4a0, 0.06);
-  galleryCone.position.set(-0.52, 4.95, -3.45);
-  galleryCone.rotation.x = -0.16;
-  WORLD.lobbyGroup.add(galleryCone);
-
-  // Towering Tax Bill Stack + Crimson Wax-Sealed Tax Notice on Right-Center of stage (x = 0.68)
-  WORLD.lobbyTaxPile = new THREE.Group();
-  WORLD.lobbyTaxPile.position.set(0.68, 0.74, -3.65);
-  for (let i = 0; i < 24; i++) {
-    const b = cloneMoney(1.18);
-    const ty = Math.floor(i / 4) * 0.102;
-    const col = i % 2;
-    const row = Math.floor(i / 2) % 2;
-    b.position.set((col - 0.5) * 0.22, ty, (row - 0.5) * 0.22);
-    b.rotation.y = (i * 0.22) % 0.36 - 0.18;
-    b.userData = { targetY: ty, baseScale: b.scale.x };
-    WORLD.lobbyTaxPile.add(b);
-    WORLD.lobbyTaxStacks.push(b);
-  }
-  const sealSlab = new THREE.Mesh(
-    new THREE.BoxGeometry(0.58, 0.06, 0.52),
-    new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.42, metalness: 0.18 })
+  // Physical $9B brass/emerald valuation plaque
+  const b1Plaque = new THREE.Mesh(
+    new THREE.BoxGeometry(1.18, 0.52, 0.08),
+    new THREE.MeshBasicMaterial({ map: TEX.plaque9B })
   );
-  sealSlab.position.set(0, 0.66, 0);
-  sealSlab.castShadow = true;
-  const waxDisc = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.12, 0.04, 18),
-    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3, metalness: 0.2 })
-  );
-  waxDisc.position.set(0, 0.70, 0.04);
-  WORLD.lobbyTaxSeal = new THREE.Group();
-  WORLD.lobbyTaxSeal.add(sealSlab, waxDisc);
-  WORLD.lobbyTaxSeal.userData = { targetY: 0 };
-  WORLD.lobbyTaxPile.add(WORLD.lobbyTaxSeal);
-  WORLD.lobbyGroup.add(WORLD.lobbyTaxPile);
+  b1Plaque.position.set(0.18, 1.56, -0.45);
+  b1Plaque.scale.setScalar(0.01);
+  b1Plaque.visible = false;
+  b1.add(b1Plaque);
 
-  // Wealthy Billionaire (chobby_bun.glb) standing beside the stage watching the tax wipeout
-  if (lobbyBillionaireAsset) {
-    lobbyBillionaireAsset.wrapper.position.set(0.95, 0, -2.05);
-    lobbyBillionaireAsset.wrapper.add(makeContactShadow(0.48, 0.48, 0.015, 0.55));
-    WORLD.lobbyGroup.add(lobbyBillionaireAsset.wrapper);
-    WORLD.lobbyBillionaire = createCharacterRig(lobbyBillionaireAsset, -0.45);
-  }
-
-  if (!isSoftwareGl) {
-    const lobbyStageLight = new THREE.RectAreaLight(0xffe5b8, 3.6, 3.6, 2.2);
-    lobbyStageLight.position.set(0.1, 3.5, -1.6);
-    lobbyStageLight.lookAt(0.1, 1.4, -3.85);
-    WORLD.lobbyGroup.add(lobbyStageLight);
-  }
-
-  // Floating gold dust motes in gallery light shafts
-  const ldCount = 70;
-  WORLD.lobbyDustMotes = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.016, 6, 4),
-    new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.55 }),
-    ldCount
-  );
-  WORLD.lobbyDustMotes.frustumCulled = false;
-  let ldSeed = 204;
-  const ldrnd = () => ((ldSeed = (ldSeed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < ldCount; i++) {
-    WORLD.lobbyDustSeeds.push({
-      x: (ldrnd() - 0.5) * 4.2,
-      y: 0.5 + ldrnd() * 3.6,
-      z: -4.2 + ldrnd() * 9.5,
-      spd: 0.45 + ldrnd() * 0.7,
-      ph: ldrnd() * TAU,
-    });
-  }
-  WORLD.lobbyGroup.add(WORLD.lobbyDustMotes);
-
-  // Dissolving particles for Lobby Tax Pile
-  const taxPCount = 90;
-  WORLD.taxDissolveParticles = new THREE.InstancedMesh(
-    new THREE.OctahedronGeometry(0.04, 0),
-    new THREE.MeshBasicMaterial({ color: 0xfcd34d, transparent: true, opacity: 0.85 }),
-    taxPCount
-  );
-  WORLD.taxDissolveParticles.frustumCulled = false;
-  WORLD.taxDissolveParticles.visible = false;
-  let tdSeed = 112;
-  const tdrnd = () => ((tdSeed = (tdSeed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < taxPCount; i++) {
-    WORLD.taxDissolveSeeds.push({
-      x: (tdrnd() - 0.5) * 0.75,
-      y: tdrnd() * 1.1,
-      z: (tdrnd() - 0.5) * 0.55,
-      vy: 0.6 + tdrnd() * 1.4,
-      vx: (tdrnd() - 0.5) * 0.5,
-      vz: (tdrnd() - 0.5) * 0.5,
-      sc: 0.5 + tdrnd() * 0.9,
-    });
-  }
-  WORLD.lobbyGroup.add(WORLD.taxDissolveParticles);
-  scene.add(WORLD.lobbyGroup);
-
-  // =========================================================================
-  // SHOTS 2 & 7: TWILIGHT/NIGHT AIRPORT RUNWAY & UNMARKED BUNKER (POS.airport)
-  // =========================================================================
-  WORLD.airportGroup.position.copy(POS.airport);
-  const tarmacMat = new THREE.MeshStandardMaterial({ map: TEX.asphalt, roughness: 0.84, metalness: 0.06 });
-  const runwayMat = new THREE.MeshStandardMaterial({ map: TEX.runway, roughness: 0.76, metalness: 0.08 });
-
-  const tarmac = new THREE.Mesh(new THREE.PlaneGeometry(75, 55), tarmacMat);
-  tarmac.rotation.x = -Math.PI / 2;
-  tarmac.position.y = 0;
-  tarmac.receiveShadow = true;
-  WORLD.airportGroup.add(tarmac);
-
-  const runwayStrip = new THREE.Mesh(new THREE.PlaneGeometry(54, 7.6), runwayMat);
-  runwayStrip.rotation.x = -Math.PI / 2;
-  runwayStrip.position.set(0, 0.014, -6.5);
-  runwayStrip.receiveShadow = true;
-  WORLD.airportGroup.add(runwayStrip);
-
-  // Illuminated runway edge lights
-  const edgeBlueMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-  const edgeAmberMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
-  for (let rx = -22; rx <= 22; rx += 3.5) {
-    for (const rz of [-10.1, -2.9]) {
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), rx > 8 ? edgeAmberMat : edgeBlueMat);
-      bulb.position.set(rx, 0.09, rz);
-      WORLD.airportGroup.add(bulb);
-    }
-  }
-
-  // Commercial Jet taking off on runway
-  if (airplaneAsset) {
-    WORLD.airplane = airplaneAsset.wrapper;
-    WORLD.airplane.rotation.order = 'YXZ';
-    WORLD.airplane.rotation.y = Math.PI * 0.5;
-    WORLD.airplane.position.set(-16, 0, -6.5);
-    WORLD.airportGroup.add(WORLD.airplane);
-  }
-
-  // Unmarked Windowless Freeport Concrete Bunker sitting meters from tarmac (x = 9.5, z = 0)
-  if (bunkerAsset) {
-    WORLD.bunker = { group: bunkerAsset.wrapper, frontWallMats: [] };
-    WORLD.bunker.group.traverse((n) => {
-      if (n.isMesh && n.material) {
-        const mats = Array.isArray(n.material) ? n.material : [n.material];
-        mats.forEach((m) => WORLD.bunker.frontWallMats.push(m));
-      }
-    });
-  } else {
-    WORLD.bunker = createFreeportBunkerFallback(4.2);
-  }
-  WORLD.bunker.group.position.set(9.5, 0, 0);
-  WORLD.bunker.group.add(makeContactShadow(4.2, 3.2, 0.018));
-  WORLD.airportGroup.add(WORLD.bunker.group);
-
-  // Interior ATM / Vault Dispenser inside the bunker (revealed during Shot 7 X-ray cutaway!)
-  WORLD.atmMachine = atmAsset ? atmAsset.wrapper : createAtmMachineFallback(2.0);
-  WORLD.atmMachine.position.set(9.5, 0.30, 0.3);
-  WORLD.atmMachine.rotation.y = 0;
-  WORLD.airportGroup.add(WORLD.atmMachine);
-
-  // Endless ATM money stream bundles for Shot 7
-  for (let i = 0; i < 24; i++) {
-    const b = cloneMoney(1.25);
-    b.visible = false;
-    WORLD.airportGroup.add(b);
-    WORLD.atmStreamBundles.push(b);
-  }
-
-  // Perimeter security bollards + striped customs barrier gate in front of bunker
-  const gate = createCustomsBarrierGate();
-  gate.group.position.set(7.1, 0, 4.8);
-  WORLD.airportGroup.add(gate.group);
-
-  // Two Customs Guards standing watch outside gate (chobby_bun.glb)
-  const guardSpots = [
-    { asset: guard1Asset, x: 6.4, z: 5.05, yaw: 0.18 },
-    { asset: guard2Asset, x: 11.4, z: 5.05, yaw: -0.22 },
-  ];
-  for (const gs of guardSpots) {
-    if (!gs.asset) continue;
-    gs.asset.wrapper.position.set(gs.x, 0, gs.z);
-    gs.asset.wrapper.add(makeContactShadow(0.45, 0.45, 0.015, 0.55));
-    WORLD.airportGroup.add(gs.asset.wrapper);
-    WORLD.guards.push(createCharacterRig(gs.asset, gs.yaw));
-  }
-
-  // Billionaire waiting outside the bunker beside a marble vault receiving pad (Shot 7)
-  const billPad = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 0.14, 28), darkMarbleMat);
-  billPad.position.set(13.6, 0.07, 5.8);
-  billPad.receiveShadow = true;
-  WORLD.airportGroup.add(billPad);
-
-  if (billionaireAsset) {
-    billionaireAsset.wrapper.position.set(14.55, 0, 6.2);
-    billionaireAsset.wrapper.add(makeContactShadow(0.48, 0.48, 0.015, 0.55));
-    WORLD.airportGroup.add(billionaireAsset.wrapper);
-    WORLD.billionaireEnd = createCharacterRig(billionaireAsset, -0.82);
-  }
-
-  // Airport perimeter streetlamps
-  const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.32 });
-  const warmLampMat = new THREE.MeshBasicMaterial({ color: 0xffd584 });
-  for (const [lx, lz] of [[4.5, 5.4], [14.5, 5.4]]) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 3.8, 10), lampPoleMat);
-    pole.position.set(lx, 1.9, lz);
-    pole.castShadow = true;
-    WORLD.airportGroup.add(pole);
-    const lampHead = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.22), warmLampMat);
-    lampHead.position.set(lx, 3.8, lz - 0.15);
-    WORLD.airportGroup.add(lampHead);
-  }
-  scene.add(WORLD.airportGroup);
-
-  // =========================================================================
-  // SHOT 3: CLIMATE-CONTROLLED CONCRETE VAULT CORRIDOR (POS.vault)
-  // =========================================================================
-  WORLD.vaultGroup.position.copy(POS.vault);
-  const concreteWallMat = new THREE.MeshStandardMaterial({ map: TEX.concrete, roughness: 0.88, metalness: 0.06 });
-  const epoxyFloorMat = new THREE.MeshPhysicalMaterial({ color: 0x262f3b, roughness: 0.26, metalness: 0.14, clearcoat: 0.5 });
-
-  const vFloor = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.2, 24), epoxyFloorMat);
-  vFloor.position.set(0, -0.1, 0);
-  vFloor.receiveShadow = true;
-  WORLD.vaultGroup.add(vFloor);
-
-  const vCeil = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.25, 24), concreteWallMat);
-  vCeil.position.set(0, 3.9, 0);
-  WORLD.vaultGroup.add(vCeil);
-
-  const vBack = new THREE.Mesh(new THREE.BoxGeometry(6.2, 4.0, 0.3), concreteWallMat);
-  vBack.position.set(0, 2.0, -11.8);
-  WORLD.vaultGroup.add(vBack);
-
-  for (const sx of [-2.95, 2.95]) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4.0, 24), concreteWallMat);
-    wall.position.set(sx, 2.0, 0);
-    wall.receiveShadow = true;
-    WORLD.vaultGroup.add(wall);
-  }
-
-  // Cold blue overhead LED strips + ceiling humidity light cones
-  const coldStripMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
-  for (let vz = 4.5; vz >= -9.0; vz -= 3.4) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.14), coldStripMat);
-    strip.position.set(0, 3.74, vz);
-    WORLD.vaultGroup.add(strip);
-    const cone = makeLightCone(0.18, 1.5, 3.3, 0x60a5fa, 0.045);
-    cone.position.set(0, 3.72, vz);
-    WORLD.vaultGroup.add(cone);
-  }
-
-  // Heavy Steel Vault Door Assembly at entrance (z = 6.2)
-  WORLD.vaultDoor = createVaultDoorAssembly();
-  WORLD.vaultDoor.group.position.set(0, 0, 6.2);
-  WORLD.vaultGroup.add(WORLD.vaultDoor.group);
-
-  // Rows of closed shipping_crate.glb & open slatted crates containing untouched painting_frame.glb
-  for (let row = 0; row < 4; row++) {
-    const cz = 3.6 - row * 3.1;
-    for (const side of [-1, 1]) {
-      const openCrate = createOpenArtCrate(clonePainting(0.76), 1.35, 1.62, 0.56);
-      openCrate.group.position.set(side * 1.95, 0, cz);
-      openCrate.group.rotation.y = -side * 1.25;
-      openCrate.group.add(makeContactShadow(0.85, 0.55, 0.015));
-      WORLD.vaultGroup.add(openCrate.group);
-      WORLD.vaultOpenCrates.push({ doorPivot: openCrate.doorPivot, side, row });
-
-      // Stacked closed shipping_crate.glb behind/next to open crates
-      const closed = cloneCrate(0.68);
-      closed.position.set(side * 2.05, 0, cz - 1.45);
-      closed.rotation.y = side * 0.25;
-      WORLD.vaultGroup.add(closed);
-    }
-  }
-
-  // Cold vault humidity condensation motes
-  const vmCount = 80;
-  WORLD.vaultMotes = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.016, 6, 4),
-    new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.42 }),
-    vmCount
-  );
-  WORLD.vaultMotes.frustumCulled = false;
-  let vmSeed = 612;
-  const vmrnd = () => ((vmSeed = (vmSeed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < vmCount; i++) {
-    WORLD.vaultMoteSeeds.push({
-      x: (vmrnd() - 0.5) * 4.4,
-      y: 0.3 + vmrnd() * 3.0,
-      z: -9.5 + vmrnd() * 14.5,
-      spd: 0.4 + vmrnd() * 0.7,
-      ph: vmrnd() * TAU,
-    });
-  }
-  WORLD.vaultGroup.add(WORLD.vaultMotes);
-  scene.add(WORLD.vaultGroup);
-
-  // =========================================================================
-  // SHOT 4: "IN TRANSIT" CUSTOMS LOOPHOLE DIORAMA (POS.transit)
-  // =========================================================================
-  WORLD.transitGroup.position.copy(POS.transit);
-
-  // Left half: Airport Runway "In Transit Zone" (x < 0); Right half: City Border (x > 0)
-  const transitRunway = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.24, 14.0), runwayMat);
-  transitRunway.position.set(-5.0, -0.12, 0);
-  transitRunway.receiveShadow = true;
-  WORLD.transitGroup.add(transitRunway);
-
-  const citySide = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.24, 14.0), tarmacMat);
-  citySide.position.set(5.0, -0.12, 0);
-  citySide.receiveShadow = true;
-  WORLD.transitGroup.add(citySide);
-
-  if (airplaneTransitAsset) {
-    airplaneTransitAsset.wrapper.position.set(-5.2, 0, -4.4);
-    airplaneTransitAsset.wrapper.rotation.y = 0.38;
-    WORLD.transitGroup.add(airplaneTransitAsset.wrapper);
-  }
-  if (buildingCityAsset) {
-    buildingCityAsset.wrapper.position.set(5.6, 0, -4.2);
-    buildingCityAsset.wrapper.rotation.y = -0.3;
-    WORLD.transitGroup.add(buildingCityAsset.wrapper);
-  }
-
-  // Glowing animated dotted customs border line along x = 0
-  const dotMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
-  for (let dz = -5.6; dz <= 5.6; dz += 0.65) {
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.36), dotMat);
-    dash.position.set(0, 0.025, dz);
-    WORLD.transitGroup.add(dash);
-  }
-
-  // shipping_crate.glb on the Transit side protected by invisible/translucent force-field shield
-  const transitCrate = cloneCrate(1.0);
-  transitCrate.position.set(-2.3, 0, 0.2);
-  transitCrate.add(makeContactShadow(1.1, 1.1, 0.015));
-  WORLD.transitGroup.add(transitCrate);
-
-  WORLD.transitShield = new THREE.Mesh(
-    new THREE.SphereGeometry(1.65, 28, 18, 0, TAU, 0, Math.PI * 0.55),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.14,
-      roughness: 0.12,
-      clearcoat: 1.0,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-  );
-  WORLD.transitShield.position.set(-2.3, 0.02, 0.2);
-  WORLD.transitGroup.add(WORLD.transitShield);
-
-  // 3 Glowing Red Tax Barrier Gates (Sales Tax, Import Duty, Capital Gains)
-  for (let bIdx = 0; bIdx < 3; bIdx++) {
-    const gateB = createTaxBarrierGate(bIdx + 1);
-    const zOff = (bIdx - 1) * 1.45;
-    gateB.position.set(3.2, 0, 0.2 + zOff * 0.55);
-    WORLD.transitGroup.add(gateB);
-    WORLD.transitBarriers.push({ mesh: gateB, startX: 3.4, hitX: -0.62, z: 0.2 + zOff * 0.55 });
-  }
-
-  // Shield deflection sparks
-  const spCount = 50;
-  WORLD.transitSparks = new THREE.InstancedMesh(
-    new THREE.OctahedronGeometry(0.045, 0),
-    new THREE.MeshBasicMaterial({ color: 0xf87171, transparent: true, opacity: 0.9 }),
-    spCount
-  );
-  WORLD.transitSparks.frustumCulled = false;
-  WORLD.transitSparks.visible = false;
-  let spSeed = 313;
-  const sprnd = () => ((spSeed = (spSeed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < spCount; i++) {
-    WORLD.transitSparkSeeds.push({
-      vx: 0.6 + sprnd() * 2.2,
-      vy: 0.8 + sprnd() * 2.0,
-      vz: (sprnd() - 0.5) * 2.4,
-      sc: 0.6 + sprnd() * 0.9,
-    });
-  }
-  WORLD.transitGroup.add(WORLD.transitSparks);
-  scene.add(WORLD.transitGroup);
-
-  // =========================================================================
-  // SHOT 5: THE $10K TO $10M APPRAISAL STUDIO (POS.appraisal)
-  // =========================================================================
-  WORLD.appraisalGroup.position.copy(POS.appraisal);
-  const studioWallMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85, metalness: 0.1 });
-  const studioFloorMat = new THREE.MeshPhysicalMaterial({ color: 0x0f172a, roughness: 0.28, metalness: 0.22, clearcoat: 0.45 });
-
-  const appFloor = new THREE.Mesh(new THREE.BoxGeometry(11, 0.2, 11), studioFloorMat);
-  appFloor.position.y = -0.1;
-  appFloor.receiveShadow = true;
-  WORLD.appraisalGroup.add(appFloor);
-
-  const appBack = new THREE.Mesh(new THREE.BoxGeometry(11, 5.2, 0.25), studioWallMat);
-  appBack.position.set(0, 2.6, -3.5);
-  appBack.receiveShadow = true;
-  WORLD.appraisalGroup.add(appBack);
-
-  for (const sx of [-4.2, 4.2]) {
-    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.25, 5.2, 11), studioWallMat);
-    sw.position.set(sx, 2.6, 0);
-    WORLD.appraisalGroup.add(sw);
-  }
-
-  // Steel & dark walnut inspection table (top surface flush at y = 0.88)
-  const tableMat = new THREE.MeshPhysicalMaterial({ color: 0x1e2530, roughness: 0.34, metalness: 0.45, clearcoat: 0.35 });
-  const appTableTop = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.10, 1.55), tableMat);
-  appTableTop.position.set(0.15, 0.83, 0);
-  appTableTop.castShadow = true;
-  appTableTop.receiveShadow = true;
-  WORLD.appraisalGroup.add(appTableTop);
-  for (const [lx, lz] of [[-1.3, -0.62], [1.6, -0.62], [-1.3, 0.62], [1.6, 0.62]]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.82, 10), brassMat);
-    leg.position.set(lx, 0.41, lz);
-    leg.castShadow = true;
-    WORLD.appraisalGroup.add(leg);
-  }
-
-  // Open art crate holding plain canvas on left side of inspection table (y = 0.88)
-  WORLD.appraisalCrate = createOpenArtCrate(clonePainting(0.56), 0.96, 1.22, 0.44);
-  WORLD.appraisalCrate.group.position.set(-0.62, 0.88, -0.15);
-  WORLD.appraisalCrate.group.rotation.y = 0.22;
-  WORLD.appraisalGroup.add(WORLD.appraisalCrate.group);
-
-  // Small single $10,000 stack of money_stack.glb next to crate
-  const smallCash = cloneMoney(0.85);
-  smallCash.position.set(0.08, 0.88, 0.24);
-  WORLD.appraisalGroup.add(smallCash);
-
-  // Appraiser (chobby_bun.glb, 1.75m tall, grounded on floor at y = 0 behind desk)
-  if (appraiserAsset) {
-    appraiserAsset.wrapper.position.set(0.15, 0, -1.05);
-    WORLD.appraisalGroup.add(appraiserAsset.wrapper);
-    WORLD.appraiser = createCharacterRig(appraiserAsset, 0);
-  }
-
-  // Magnifying glass prop inspecting canvas
-  WORLD.magGlass = createMagnifyingGlass();
-  WORLD.magGlass.position.set(-0.55, 1.52, 0.25);
-  WORLD.magGlass.rotation.set(0.3, 0, -0.25);
-  WORLD.appraisalGroup.add(WORLD.magGlass);
-
-  // Stamped two-page report ledger + heavy brass stamp
-  WORLD.appraisalLedger = createTaxLedger(true);
-  WORLD.appraisalLedger.group.position.set(0.62, 0.88, 0.22);
-  WORLD.appraisalLedger.group.rotation.y = -0.14;
-  WORLD.appraisalGroup.add(WORLD.appraisalLedger.group);
-
-  // Mechanical 3D brass flip plaque ($10K -> $10M)
-  WORLD.flipPlaque = createMechanicalFlipPlaque();
-  WORLD.flipPlaque.group.position.set(0.68, 0.88, -0.30);
-  WORLD.flipPlaque.group.rotation.y = -0.18;
-  WORLD.appraisalGroup.add(WORLD.flipPlaque.group);
-
-  const plaqueCone = makeLightCone(0.12, 1.1, 2.8, 0xffd584, 0.055);
-  plaqueCone.position.set(0.68, 3.6, -0.25);
-  WORLD.appraisalGroup.add(plaqueCone);
-
-  if (!isSoftwareGl) {
-    const appSoft = new THREE.RectAreaLight(0xffe4b5, 3.2, 2.6, 1.8);
-    appSoft.position.set(0.2, 2.4, 2.0);
-    appSoft.lookAt(0.1, 1.1, 0);
-    WORLD.appraisalGroup.add(appSoft);
-  }
-  scene.add(WORLD.appraisalGroup);
-
-  // =========================================================================
-  // SHOT 6: PRIVATE MUSEUM & TAX DEDUCTION WIPEOUT (POS.museum)
-  // =========================================================================
-  WORLD.museumGroup.position.copy(POS.museum);
-  const musFloor = new THREE.Mesh(new THREE.BoxGeometry(14, 0.2, 16), lightMarbleMat);
-  musFloor.position.y = -0.1;
-  musFloor.receiveShadow = true;
-  WORLD.museumGroup.add(musFloor);
-
-  // Marble gallery piers flanking an expansive glass window revealing private museum skyline
-  for (const px of [-4.1, 4.1]) {
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(2.6, 5.4, 0.28), darkMarbleMat);
-    pier.position.set(px, 2.7, -5.2);
-    pier.receiveShadow = true;
-    WORLD.museumGroup.add(pier);
-  }
-  const musWindow = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 4.9), atriumGlassMat);
-  musWindow.position.set(0, 2.55, -5.2);
-  WORLD.museumGroup.add(musWindow);
-  const musHeader = new THREE.Mesh(new THREE.BoxGeometry(14, 0.5, 0.34), darkMarbleMat);
-  musHeader.position.set(0, 5.15, -5.2);
-  WORLD.museumGroup.add(musHeader);
-
-  for (const sx of [-5.2, 5.2]) {
-    const mw = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5.4, 16), lightMarbleMat);
-    mw.position.set(sx, 2.7, 0);
-    WORLD.museumGroup.add(mw);
-  }
-
-  if (buildingMuseumAsset) {
-    buildingMuseumAsset.wrapper.position.set(1.8, 0, -8.8);
-    WORLD.museumGroup.add(buildingMuseumAsset.wrapper);
-  }
-
-  // Brushed-steel roller track carrying sealed shipping_crate.glb directly into private museum
-  const trackBed = new THREE.Mesh(
-    new THREE.BoxGeometry(6.8, 0.12, 1.85),
-    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.78, roughness: 0.35 })
-  );
-  trackBed.position.set(-0.5, 0.06, -2.5);
-  WORLD.museumGroup.add(trackBed);
-
-  WORLD.museumCrate = cloneCrate(0.88);
-  WORLD.museumCrate.position.set(-3.2, 0.12, -2.5);
-  WORLD.museumGroup.add(WORLD.museumCrate);
-
-  // Split Executive Tax Desk in foreground (y = 0.84)
-  const execDesk = new THREE.Mesh(
-    new THREE.BoxGeometry(3.8, 0.12, 1.55),
-    new THREE.MeshPhysicalMaterial({ color: 0x1c1411, roughness: 0.26, metalness: 0.15, clearcoat: 0.55 })
-  );
-  execDesk.position.set(0, 0.78, 1.6);
-  execDesk.castShadow = true;
-  execDesk.receiveShadow = true;
-  WORLD.museumGroup.add(execDesk);
-  const deskBase = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.72, 1.25), darkMarbleMat);
-  deskBase.position.set(0, 0.36, 1.6);
-  WORLD.museumGroup.add(deskBase);
-
-  // Stamped $10M report ledger slamming onto desk center
-  WORLD.museumLedger = createTaxLedger(false);
-  WORLD.museumLedger.stampMark.visible = true;
-  WORLD.museumLedger.stampMark.scale.setScalar(1.0);
-  WORLD.museumLedger.group.position.set(0, 2.8, 1.6);
-  WORLD.museumLedger.group.visible = false;
-  WORLD.museumGroup.add(WORLD.museumLedger.group);
-
-  // Left: Massive Government Tax Liability Pile (36 bundles)
-  WORLD.govTaxGroup = new THREE.Group();
-  WORLD.govTaxGroup.position.set(-1.12, 0.84, 1.6);
+  // 36 physical money_stack.glb bundles with pre-baked gravity & stacking physics
+  const b1CashTargets = [];
+  const b1CashMeshes = [];
   for (let i = 0; i < 36; i++) {
-    const b = cloneMoney(1.05);
-    const col = i % 3;
-    const row = Math.floor(i / 3) % 2;
-    const tier = Math.floor(i / 6);
-    const ty = tier * 0.105;
-    b.position.set((col - 1) * 0.26, ty, (row - 0.5) * 0.42);
-    b.rotation.y = (i * 0.21) % 0.4 - 0.2;
-    b.userData = { targetY: ty, baseScale: b.scale.x };
-    WORLD.govTaxGroup.add(b);
-    WORLD.govTaxStacks.push(b);
+    const col = i % 6;
+    const row = Math.floor(i / 6);
+    const angle = (col / 6) * TAU * 0.65 - 1.1;
+    const rad = col % 2 === 0 ? 0.96 : 1.18;
+    b1CashTargets.push({
+      x: Math.cos(angle) * rad * 0.85 + 0.12,
+      y: row * 0.135,
+      z: Math.sin(angle) * rad * 0.72 + 0.25,
+      ry: angle + (row % 2) * 0.18,
+    });
+    const m = spawnMoney(1.12);
+    m.visible = false;
+    b1.add(m);
+    b1CashMeshes.push(m);
   }
-  WORLD.museumGroup.add(WORLD.govTaxGroup);
+  const b1CashSim = bakeStackRainPhysics(36, b1CashTargets, (i) => i * 0.085, 5.2);
+  const b1SplashSparks = createBurstParticles(16, 0xef4444, 0.016);
+  b1.add(b1SplashSparks.mesh);
+  scene.add(b1);
 
-  // Right: Billionaire's Vault Stack (12 base + 18 doubling bundles)
-  for (let i = 0; i < 30; i++) {
-    const b = cloneMoney(1.05);
-    const col = i % 3;
-    const row = Math.floor(i / 3) % 2;
-    const tier = Math.floor(i / 6);
-    const ty = tier * 0.105;
-    b.position.set(1.12 + (col - 1) * 0.26, 0.84 + ty, 1.6 + (row - 0.5) * 0.42);
-    b.rotation.y = (i * 0.29) % 0.4 - 0.2;
-    b.userData = { targetY: 0.84 + ty, isBonus: i >= 12, baseScale: b.scale.x };
-    if (i >= 12) b.visible = false;
-    WORLD.museumGroup.add(b);
-    WORLD.billionaireVaultStacks.push(b);
-  }
+  // ===========================================================================
+  // BEAT 2 (10.5 - 21.5s): Palo Alto Lab Fake Live Demo Behind Closed Door
+  // ===========================================================================
+  const b2 = new THREE.Group();
+  b2.add(createContinuousFloor(TEX.labTile, 56, 56, 0.34, 0.14));
 
-  // Impact & evaporation embers in museum
-  const mdCount = 80;
-  WORLD.museumDust = new THREE.InstancedMesh(
-    new THREE.OctahedronGeometry(0.04, 0),
-    new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.85 }),
-    mdCount
+  // Real sci_fi_science_lab.glb chamber positioned cleanly behind the demo stage with active bubbling vats
+  const b2Lab = labTemplate;
+  b2Lab.wrapper.position.set(0, -0.008, -3.25);
+  b2.add(b2Lab.wrapper);
+
+  // Closed frosted-glass & steel lab partition wall with central closed door separating front vs hidden engineers
+  const partitionMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.28 });
+  const frostedMat = new THREE.MeshPhysicalMaterial({
+    color: 0x94a3b8,
+    roughness: 0.42,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.45,
+  });
+  const doorFrame = new THREE.Group();
+  doorFrame.position.set(0.18, 0, 0.15);
+  const doorSlab = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.35, 1.35), frostedMat);
+  doorSlab.position.set(0, 1.175, 0);
+  doorFrame.add(doorSlab);
+  const doorBorder = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.42, 0.12), partitionMat);
+  doorBorder.position.set(0, 1.21, 0.68);
+  doorFrame.add(doorBorder);
+  const doorBorder2 = doorBorder.clone();
+  doorBorder2.position.z = -0.68;
+  doorFrame.add(doorBorder2);
+  b2.add(doorFrame);
+
+  // Left side (Front Demo Room): Investor + Demo Edison Box + Monitor
+  const b2InvAsset = await loadNormalizedGLB('/models/indian_man_in_suit.glb', 1.76);
+  const b2Inv = createHumanoidRig(b2InvAsset, 0.38);
+  b2InvAsset.wrapper.position.set(-0.98, 0, 0.85);
+  b2.add(b2InvAsset.wrapper);
+
+  const b2DeskFront = new THREE.Mesh(
+    new THREE.BoxGeometry(0.92, 0.84, 0.56),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.55 })
   );
-  WORLD.museumDust.frustumCulled = false;
-  WORLD.museumDust.visible = false;
-  let mdSeed = 909;
-  const mdrnd = () => ((mdSeed = (mdSeed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < mdCount; i++) {
-    const a = mdrnd() * TAU;
-    const spd = 0.8 + mdrnd() * 2.0;
-    WORLD.museumDustSeeds.push({ vx: Math.cos(a) * spd, vy: 0.8 + mdrnd() * 1.8, vz: Math.sin(a) * spd, sc: 0.6 + mdrnd() * 0.8 });
+  b2DeskFront.position.set(-0.56, 0.42, 0.15);
+  b2DeskFront.castShadow = true;
+  b2.add(b2DeskFront);
+
+  const b2Edison = createFakeEdisonBox(0.72);
+  b2Edison.group.position.set(-0.62, 0.84, 0.22);
+  b2.add(b2Edison.group);
+
+  const b2FrontScreenMat = new THREE.MeshBasicMaterial({ map: TEX.demoWait });
+  const b2FrontScreen = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.54, 0.06), b2FrontScreenMat);
+  b2FrontScreen.position.set(-0.56, 1.56, -0.05);
+  b2.add(b2FrontScreen);
+
+  // Right side (Hidden Behind Closed Door): 2 Scientist Engineers + Hidden Server Console
+  const b2Eng1Asset = await loadNormalizedGLB('/models/scientist.glb', 1.72);
+  const b2Eng1 = createHumanoidRig(b2Eng1Asset, -0.45);
+  b2Eng1Asset.wrapper.position.set(0.92, 0, 0.45);
+  b2.add(b2Eng1Asset.wrapper);
+
+  const b2Eng2Asset = await loadNormalizedGLB('/models/scientist.glb', 1.70);
+  const b2Eng2 = createHumanoidRig(b2Eng2Asset, -0.75);
+  b2Eng2Asset.wrapper.position.set(1.18, 0, -0.32);
+  b2.add(b2Eng2Asset.wrapper);
+
+  const b2HiddenDesk = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 0.84, 0.56),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.65 })
+  );
+  b2HiddenDesk.position.set(0.76, 0.42, -0.08);
+  b2HiddenDesk.castShadow = true;
+  b2.add(b2HiddenDesk);
+
+  const b2HiddenScreen = new THREE.Mesh(
+    new THREE.BoxGeometry(0.86, 0.52, 0.06),
+    new THREE.MeshBasicMaterial({ map: TEX.hiddenServer })
+  );
+  b2HiddenScreen.position.set(0.74, 1.32, -0.18);
+  b2HiddenScreen.rotation.y = -0.38;
+  b2.add(b2HiddenScreen);
+
+  const b2SendBtn = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.09, 0.06, 16),
+    new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.7 })
+  );
+  b2SendBtn.position.set(0.76, 0.87, 0.05);
+  b2.add(b2SendBtn);
+
+  // Glowing data signal packets beaming from behind the door to the front monitor
+  const b2Packets = [];
+  const packetGeo = new THREE.SphereGeometry(0.052, 12, 10);
+  const packetMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+  for (let i = 0; i < 8; i++) {
+    const pk = new THREE.Mesh(packetGeo, packetMat);
+    pk.visible = false;
+    b2.add(pk);
+    b2Packets.push(pk);
   }
-  WORLD.museumGroup.add(WORLD.museumDust);
-  scene.add(WORLD.museumGroup);
+  const b2SignalSparks = createBurstParticles(18, 0x4ade80);
+  b2.add(b2SignalSparks.mesh);
+  scene.add(b2);
+
+  // ===========================================================================
+  // BEAT 3 (21.5 - 33.5s): Walgreens Pharmacy -> Hacked German Machine & Saltwater
+  // ===========================================================================
+  const b3 = new THREE.Group();
+  b3.add(createContinuousFloor(TEX.labTile, 56, 56, 0.36, 0.14));
+
+  const b3Sign = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.42, 0.08), new THREE.MeshBasicMaterial({ map: TEX.pharmacySign }));
+  b3Sign.position.set(-0.45, 2.72, -1.25);
+  b3.add(b3Sign);
+
+  const b3Crate1 = crateTemplate.wrapper.clone();
+  b3Crate1.position.set(1.06, 0, -1.05);
+  b3Crate1.rotation.y = -0.38;
+  b3.add(b3Crate1);
+
+  const b3Crate2 = crateTemplate.wrapper.clone();
+  b3Crate2.position.set(-1.08, 0, -1.05);
+  b3Crate2.rotation.y = 0.42;
+  b3.add(b3Crate2);
+
+  const b3Bench = new THREE.Mesh(
+    new THREE.BoxGeometry(2.35, 0.82, 0.92),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.45 })
+  );
+  b3Bench.position.set(0, 0.41, -0.05);
+  b3Bench.castShadow = true;
+  b3Bench.receiveShadow = true;
+  b3.add(b3Bench);
+
+  const b3German = createHackedGermanAnalyzer();
+  b3German.group.position.set(0.32, 0.82, -0.14);
+  b3German.group.scale.setScalar(0.86);
+  b3.add(b3German.group);
+
+  const b3Saline = createSalineBeakerAndVial();
+  b3Saline.group.position.set(-0.62, 0.82, 0.14);
+  b3.add(b3Saline.group);
+
+  const b3TechAsset = await loadNormalizedGLB('/models/scientist.glb', 1.72);
+  const b3Tech = createHumanoidRig(b3TechAsset, -0.32);
+  b3TechAsset.wrapper.position.set(-0.88, 0, -0.92);
+  b3.add(b3TechAsset.wrapper);
+
+  const b3HackSparks = createBurstParticles(18, 0xfbbf24);
+  b3.add(b3HackSparks.mesh);
+  scene.add(b3);
+
+  // ===========================================================================
+  // BEAT 4 (33.5 - 41.0s): Lethal Potassium Readout (Patient female2.glb)
+  // ===========================================================================
+  const b4 = new THREE.Group();
+  b4.add(createContinuousFloor(TEX.marbleDark, 56, 56, 0.34, 0.14));
+
+  const b4Cone = makeLightCone(0.36, 1.45, 4.4, 0xef4444, 0.055);
+  b4Cone.position.set(0, 4.4, 0);
+  b4.add(b4Cone);
+
+  const b4Chair = createClinicalChair();
+  b4Chair.position.set(-0.44, 0, 0.25);
+  b4Chair.rotation.y = 0.28;
+  b4.add(b4Chair);
+
+  const b4PatientAsset = patientTemplate;
+  const b4Patient = createHumanoidRig(b4PatientAsset, 0.28);
+  b4PatientAsset.wrapper.position.set(-0.40, 0, 0.32);
+  b4.add(b4PatientAsset.wrapper);
+
+  // Tall diagnostic monitor beside patient
+  const b4Stand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.06, 1.56, 12),
+    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.28 })
+  );
+  b4Stand.position.set(0.48, 0.78, -0.15);
+  b4.add(b4Stand);
+  const b4Base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.32, 0.06, 20),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.3 })
+  );
+  b4Base.position.set(0.48, 0.03, -0.15);
+  b4.add(b4Base);
+
+  const b4MonitorMat = new THREE.MeshBasicMaterial({ map: TEX.potassiumNormal });
+  const b4Monitor = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.74, 0.08), b4MonitorMat);
+  b4Monitor.position.set(0.48, 1.72, -0.10);
+  b4Monitor.rotation.y = -0.22;
+  b4.add(b4Monitor);
+
+  const b4Beacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 14, 10),
+    new THREE.MeshBasicMaterial({ color: 0xef4444 })
+  );
+  b4Beacon.position.set(0.48, 2.20, -0.10);
+  b4Beacon.visible = false;
+  b4.add(b4Beacon);
+
+  scene.add(b4);
+
+  // ===========================================================================
+  // BEAT 5 (41.0 - 50.5s): Escorted to Bathroom, Celebrity Lawyers, NDAs
+  // ===========================================================================
+  const b5 = new THREE.Group();
+  b5.add(createContinuousFloor(TEX.marbleDark, 56, 56, 0.30, 0.16));
+
+  const b5Plinth = new THREE.Mesh(
+    new THREE.BoxGeometry(1.45, 0.32, 1.15),
+    new THREE.MeshStandardMaterial({ map: TEX.marbleDark, roughness: 0.25, metalness: 0.25 })
+  );
+  b5Plinth.position.set(0, 0.16, -0.58);
+  b5Plinth.receiveShadow = true;
+  b5.add(b5Plinth);
+
+  const b5FounderAsset = await loadNormalizedGLB('/models/rigged_female.glb', 1.68, {
+    materialOverrides: { Cloth: { color: 0x0b0d12, roughness: 0.88, metalness: 0.06, clearMap: true } },
+  });
+  const b5Founder = createHumanoidRig(b5FounderAsset, 0, { baseY: 0.32 });
+  attachTurtleneckCollar(b5Founder);
+  b5FounderAsset.wrapper.position.set(0, 0.32, -0.58);
+  b5.add(b5FounderAsset.wrapper);
+
+  // Restroom door & exit sign on right side
+  const b5RestroomDoor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 2.25, 1.02),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.4 })
+  );
+  b5RestroomDoor.position.set(1.28, 1.125, -0.15);
+  b5.add(b5RestroomDoor);
+  const b5RestroomSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.62, 0.30),
+    new THREE.MeshBasicMaterial({ map: TEX.restroomSign })
+  );
+  b5RestroomSign.position.set(1.18, 2.38, -0.15);
+  b5RestroomSign.rotation.y = -Math.PI / 2;
+  b5.add(b5RestroomSign);
+
+  // Questioning engineer + celebrity lawyer escorting him toward Restroom
+  const b5WhistleAsset = await loadNormalizedGLB('/models/scientist.glb', 1.72);
+  const b5Whistle = createHumanoidRig(b5WhistleAsset, 0.25);
+  b5WhistleAsset.wrapper.position.set(-0.58, 0, 0.52);
+  b5.add(b5WhistleAsset.wrapper);
+
+  const b5Lawyer1Asset = await loadNormalizedGLB('/models/indian_man_in_suit.glb', 1.78);
+  const b5Lawyer1 = createHumanoidRig(b5Lawyer1Asset, 0.65);
+  b5Lawyer1Asset.wrapper.position.set(-1.12, 0, 0.35);
+  b5.add(b5Lawyer1Asset.wrapper);
+
+  const b5Lawyer2Asset = await loadNormalizedGLB('/models/indian_man_in_suit.glb', 1.76);
+  const b5Lawyer2 = createHumanoidRig(b5Lawyer2Asset, -0.45);
+  b5Lawyer2Asset.wrapper.position.set(0.76, 0, 0.42);
+  b5.add(b5Lawyer2Asset.wrapper);
+
+  // Foreground legal table + gavel + flying/slamming NDA sheets
+  const b5Desk = new THREE.Mesh(
+    new THREE.BoxGeometry(1.42, 0.62, 0.68),
+    new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.42 })
+  );
+  b5Desk.position.set(-0.18, 0.31, 1.18);
+  b5Desk.castShadow = true;
+  b5.add(b5Desk);
+
+  const b5Gavel = createGavelAssembly();
+  b5Gavel.group.position.set(0.18, 0.62, 1.18);
+  b5.add(b5Gavel.group);
+
+  const b5NdaSheets = [];
+  const ndaTargets = [];
+  const ndaGeo = new THREE.BoxGeometry(0.32, 0.014, 0.40);
+  const ndaMat = new THREE.MeshStandardMaterial({ map: TEX.ndaDoc, roughness: 0.6 });
+  for (let i = 0; i < 16; i++) {
+    const sh = new THREE.Mesh(ndaGeo, ndaMat);
+    sh.castShadow = true;
+    sh.visible = false;
+    b5.add(sh);
+    b5NdaSheets.push(sh);
+    ndaTargets.push({
+      x: -0.35 + ((i % 4) - 1.5) * 0.14,
+      y: 0.63 + i * 0.015,
+      z: 1.16 + ((i % 3) - 1) * 0.09,
+      ry: ((i % 5) - 2) * 0.22,
+    });
+  }
+  const b5NdaSim = bakeStackRainPhysics(16, ndaTargets, (i) => i * 0.08, 3.8);
+  const b5GavelSparks = createBurstParticles(18, 0xef4444);
+  b5.add(b5GavelSparks.mesh);
+  scene.add(b5);
+
+  // ===========================================================================
+  // BEAT 6 (50.5 - 59.5s): 24yo Lab Assistant Tip-Off -> $9B Illusion Explodes
+  // ===========================================================================
+  const b6 = new THREE.Group();
+  b6.add(createContinuousFloor(TEX.labTile, 56, 56, 0.36, 0.16));
+
+  // Sub-Scene 6A (x = -4.5, midnight corner): Lab assistant with iPhone sending secret email
+  const b6GroupA = new THREE.Group();
+  const b6DeskA = new THREE.Mesh(
+    new THREE.BoxGeometry(1.15, 0.78, 0.62),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.48, metalness: 0.45 })
+  );
+  b6DeskA.position.set(0, 0.39, 0);
+  b6DeskA.castShadow = true;
+  b6GroupA.add(b6DeskA);
+
+  const b6AssistantAsset = await loadNormalizedGLB('/models/scientist.glb', 1.72);
+  const b6Assistant = createHumanoidRig(b6AssistantAsset, 0.12);
+  b6AssistantAsset.wrapper.position.set(-0.22, 0, -0.58);
+  b6GroupA.add(b6AssistantAsset.wrapper);
+
+  const b6Phone = iphoneTemplate.wrapper.clone();
+  b6Phone.position.set(0.06, 0.92, 0.12);
+  b6Phone.rotation.set(-0.42, 0.15, 0);
+  b6GroupA.add(b6Phone);
+
+  const b6EmailCard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.56, 0.36, 0.035),
+    new THREE.MeshBasicMaterial({ map: TEX.emailTip })
+  );
+  b6EmailCard.position.set(0.06, 1.05, 0.14);
+  b6EmailCard.visible = false;
+  b6GroupA.add(b6EmailCard);
+
+  const b6RegSeal = new THREE.Mesh(
+    new THREE.BoxGeometry(0.88, 0.40, 0.08),
+    new THREE.MeshBasicMaterial({ map: TEX.regulatorBadge })
+  );
+  b6RegSeal.position.set(0.06, 2.38, -0.15);
+  b6GroupA.add(b6RegSeal);
+  b6.add(b6GroupA);
+
+  // Sub-Scene 6B (same origin, switched cleanly at t = 55.2s): Towering $9B Illusion Explodes
+  const b6GroupB = new THREE.Group();
+  b6GroupB.visible = false;
+
+  const b6MonumentShell = createGlassMonumentShell();
+  b6GroupB.add(b6MonumentShell);
+
+  const b6EdisonB = createFakeEdisonBox(1.1);
+  b6EdisonB.group.position.set(0, 0.18, 0);
+  b6GroupB.add(b6EdisonB.group);
+
+  const b6BlastBodies = [];
+  const b6BlastMeshes = [];
+
+  // 28 money_stack.glb stacks + 18 glass shards + $9B plaque that explode outward under real rigid-body blast physics!
+  for (let i = 0; i < 28; i++) {
+    const layer = Math.floor(i / 7);
+    const angle = ((i % 7) / 7) * TAU;
+    const rad = layer < 2 ? 0.62 : 0.38;
+    const bx = Math.cos(angle) * rad;
+    const by = 0.22 + layer * 0.22;
+    const bz = Math.sin(angle) * rad;
+    const m = spawnMoney(1.08);
+    m.position.set(bx, by, bz);
+    m.rotation.y = angle;
+    b6GroupB.add(m);
+    b6BlastMeshes.push(m);
+    b6BlastBodies.push({ x: bx, y: by, z: bz, ry: angle, floorY: 0.04, power: 5.8 });
+  }
+
+  const shardMat = new THREE.MeshPhysicalMaterial({
+    color: 0x7dd3fc,
+    roughness: 0.08,
+    metalness: 0.2,
+    transparent: true,
+    opacity: 0.72,
+  });
+  const shardGeo = new THREE.TetrahedronGeometry(0.18, 0);
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * TAU;
+    const sx = Math.cos(a) * 0.88;
+    const sy = 0.55 + (i % 4) * 0.45;
+    const sz = Math.sin(a) * 0.72;
+    const sh = new THREE.Mesh(shardGeo, shardMat);
+    sh.position.set(sx, sy, sz);
+    b6GroupB.add(sh);
+    b6BlastMeshes.push(sh);
+    b6BlastBodies.push({ x: sx, y: sy, z: sz, ry: a, floorY: 0.08, power: 7.4 });
+  }
+
+  const b6Plaque = new THREE.Mesh(
+    new THREE.BoxGeometry(1.18, 0.52, 0.08),
+    new THREE.MeshBasicMaterial({ map: TEX.plaque9B })
+  );
+  b6Plaque.position.set(0, 2.25, 0.12);
+  b6GroupB.add(b6Plaque);
+  b6BlastMeshes.push(b6Plaque);
+  b6BlastBodies.push({ x: 0, y: 2.25, z: 0.12, ry: 0, floorY: 0.22, power: 4.5 });
+
+  const b6BlastSim = bakeBlastPhysics(b6BlastBodies, { x: 0, y: 0.55, z: 0 }, 4.6);
+  const b6ExplosionSparks = createBurstParticles(32, 0xf59e0b, 0.055);
+  b6GroupB.add(b6ExplosionSparks.mesh);
+  b6.add(b6GroupB);
+  scene.add(b6);
+
+  // ===========================================================================
+  // BEAT 7 (59.5 - 67.0s): "Robbed Wall Street with a Black Turtleneck, Deep Voice & Broken Box"
+  // ===========================================================================
+  const b7 = new THREE.Group();
+  b7.add(createContinuousFloor(TEX.marbleDark, 56, 56, 0.28, 0.18));
+
+  // Wall Street glass skyscraper backdrop cleanly behind the cash towers
+  const b7Tower = buildingTemplate.wrapper.clone();
+  b7Tower.position.set(0, 0, -4.15);
+  b7Tower.scale.setScalar(1.15);
+  b7.add(b7Tower);
+
+  // Sweeping metallic vault door + crossed-out silhouette emblem on left that sweeps out ("didn't rob a bank with a gun")
+  const b7BankProp = new THREE.Group();
+  const bankDisc = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.68, 0.68, 0.16, 28),
+    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.9, roughness: 0.25 })
+  );
+  bankDisc.rotation.x = Math.PI / 2;
+  bankDisc.position.set(0, 1.35, 0);
+  b7BankProp.add(bankDisc);
+  const redCrossMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const slash = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.11, 0.20), redCrossMat);
+  slash.position.set(0, 1.35, 0.04);
+  slash.rotation.z = 0.78;
+  b7BankProp.add(slash);
+  b7BankProp.position.set(-0.62, 0, 0.45);
+  b7.add(b7BankProp);
+
+  // Hero Portrait: Founder in Black Turtleneck standing over broken sparking fake Edison box + $9B stacks
+  const b7FounderAsset = founderTemplate;
+  const b7Founder = createHumanoidRig(b7FounderAsset, 0.05);
+  attachTurtleneckCollar(b7Founder);
+  b7FounderAsset.wrapper.position.set(0, 0, 0.12);
+  b7.add(b7FounderAsset.wrapper);
+
+  const b7BrokenBox = createFakeEdisonBox(0.84);
+  b7BrokenBox.group.position.set(0.48, 0, 0.58);
+  b7BrokenBox.group.rotation.y = -0.38;
+  b7BrokenBox.lidPivot.rotation.x = -0.82;
+  b7BrokenBox.lidPivot.rotation.z = 0.18;
+  b7BrokenBox.ledMat.color.setHex(0xef4444);
+  b7.add(b7BrokenBox.group);
+
+  // Deep fake voice 3D audio equalizer bars hovering beside her
+  const b7VoiceBars = [];
+  const barMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.75,
+    roughness: 0.2,
+  });
+  for (let i = 0; i < 9; i++) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.34, 0.048), barMat);
+    bar.position.set(-0.64 + i * 0.056, 1.38, 0.45);
+    b7.add(bar);
+    b7VoiceBars.push(bar);
+  }
+
+  // Towering stolen $9B stacks behind her
+  for (let i = 0; i < 18; i++) {
+    const col = i % 3;
+    const row = Math.floor(i / 3);
+    const m = spawnMoney(1.22);
+    m.position.set(-0.85 + col * 0.42, row * 0.145, -0.55 - (col === 1 ? 0.12 : 0));
+    m.rotation.y = (col - 1) * 0.16;
+    b7.add(m);
+  }
+
+  const b7SmokeSparks = createBurstParticles(16, 0xef4444, 0.028);
+  b7.add(b7SmokeSparks.mesh);
+  scene.add(b7);
+
+  WORLD.beats = [b1, b2, b3, b4, b5, b6, b7];
+  WORLD.b1 = {
+    finger: b1Finger,
+    lancet: b1Lancet,
+    bloodDrop: b1BloodDrop,
+    nano: b1Nano,
+    edison: b1Edison,
+    founder: b1Founder,
+    inv1: b1Inv1,
+    inv2: b1Inv2,
+    plaque: b1Plaque,
+    cashMeshes: b1CashMeshes,
+    cashSim: b1CashSim,
+    splashSparks: b1SplashSparks,
+  };
+  WORLD.b2 = {
+    lab: b2Lab,
+    inv: b2Inv,
+    eng1: b2Eng1,
+    eng2: b2Eng2,
+    frontScreenMat: b2FrontScreenMat,
+    sendBtn: b2SendBtn,
+    packets: b2Packets,
+    sparks: b2SignalSparks,
+  };
+  WORLD.b3 = {
+    crates: [b3Crate1, b3Crate2],
+    german: b3German,
+    saline: b3Saline,
+    tech: b3Tech,
+    sparks: b3HackSparks,
+  };
+  WORLD.b4 = {
+    patient: b4Patient,
+    monitorMat: b4MonitorMat,
+    beacon: b4Beacon,
+  };
+  WORLD.b5 = {
+    founder: b5Founder,
+    whistle: b5Whistle,
+    lawyer1: b5Lawyer1,
+    lawyer2: b5Lawyer2,
+    gavel: b5Gavel,
+    ndaSheets: b5NdaSheets,
+    ndaSim: b5NdaSim,
+    sparks: b5GavelSparks,
+  };
+  WORLD.b6 = {
+    groupA: b6GroupA,
+    groupB: b6GroupB,
+    monumentShell: b6MonumentShell,
+    edisonB: b6EdisonB,
+    assistant: b6Assistant,
+    emailCard: b6EmailCard,
+    regSeal: b6RegSeal,
+    blastMeshes: b6BlastMeshes,
+    blastSim: b6BlastSim,
+    sparks: b6ExplosionSparks,
+  };
+  WORLD.b7 = {
+    bankProp: b7BankProp,
+    founder: b7Founder,
+    brokenBox: b7BrokenBox,
+    voiceBars: b7VoiceBars,
+    sparks: b7SmokeSparks,
+  };
 
   WORLD.ready = true;
 }
 
-// ---------- 8. Deterministic 108-Second GSAP Master Timeline ----------
-const STATE = {
-  camX: 0, camY: 1.85, camZ: 8.2,
-  lookX: 0, lookY: 1.45, lookZ: -2.0,
-  fov: 38,
-  shakeAmp: 0,
-
-  // Shot 1 (0 -> 14.5s)
-  lobbyTaxDrop: 0,
-  lobbyPaintingSlide: 0,
-  lobbyLaser: 0,
-  lobbyCleared: 0,
-  lobbyTaxDissolve: 0,
-
-  // Shot 2 (14.5 -> 28.5s)
-  planeProg: 0,
-
-  // Shot 3 (28.5 -> 43.0s)
-  vaultWheelSpin: 0,
-  vaultDoorOpen: 0,
-  vaultCratesOpen: 0,
-
-  // Shot 4 (43.0 -> 57.5s)
-  barrier1: 0,
-  barrier2: 0,
-  barrier3: 0,
-  shieldRipple: 0,
-
-  // Shot 5 (57.5 -> 74.5s)
-  appCrateOpen: 0,
-  magSweep: 0,
-  stampDrop: 0,
-  stampImpact: 0,
-  plaqueFlip: 0,
-
-  // Shot 6 (74.5 -> 91.5s)
-  museumCrateSlide: 0,
-  ledgerDrop: 0,
-  govTaxWipe: 0,
-  vaultDouble: 0,
-
-  // Shot 7 (91.5 -> 108.0s)
-  nightMix: 0,
-  bunkerXray: 0,
-  atmStream: 0,
-};
-
-function triggerShake(tl, atTime, peak = 0.055, dur = 0.34) {
-  tl.set(STATE, { shakeAmp: peak }, atTime);
-  tl.to(STATE, { shakeAmp: 0, duration: dur, ease: 'power2.out' }, atTime + 0.02);
-}
-
+// ---------- 9. Master 67-Second Deterministic GSAP Timeline ----------
 function buildMasterTimeline() {
   const tl = gsap.timeline({ paused: true });
 
-  // === SHOT 1 (0.0s -> 14.5s): Luxury Marble Lobby, $5B Profit, Tax Burden Slam & Laser Wipeout ===
-  tl.set(STATE, {
-    camX: 0.0, camY: 2.25, camZ: 10.2,
-    lookX: 0.05, lookY: 1.35, lookZ: -2.0,
-    fov: 38, shakeAmp: 0,
-    lobbyTaxDrop: 0, lobbyPaintingSlide: 0, lobbyLaser: 0, lobbyCleared: 0, lobbyTaxDissolve: 0,
-    nightMix: 0, bunkerXray: 0, atmStream: 0,
-  }, 0);
+  // BEAT 1 (0.0 - 10.5s): Macro finger drop -> Hollow fake box -> Billionaires & $9B rain
+  tl.set(camera.position, { x: -0.08, y: 1.38, z: 2.75 }, 0);
+  tl.set(WORLD.camTarget, { x: -0.08, y: 1.12, z: 0.22 }, 0);
+  tl.to(STATE, { lancetStrike: 1, duration: 0.25, ease: 'power3.in' }, 0.45);
+  tl.to(STATE, { lancetStrike: 0, duration: 0.35, ease: 'power2.out' }, 0.72);
+  tl.to(STATE, { dropSwell: 1, duration: 0.95, ease: 'power1.inOut' }, 0.75);
+  tl.to(STATE, { dropFall: 1, duration: 0.46, ease: 'power2.in' }, 1.72);
+  tl.to(camera.position, { x: 0.16, y: 1.35, z: 3.45, duration: 1.65, ease: 'power2.inOut' }, 1.95);
+  tl.to(WORLD.camTarget, { x: 0.16, y: 0.85, z: 0.0, duration: 1.65, ease: 'power2.inOut' }, 1.95);
+  tl.to(STATE, { boxXray: 1, duration: 0.65, ease: 'power2.out' }, 2.75);
+  tl.to(STATE, { boxXray: 0, duration: 0.55, ease: 'power2.inOut' }, 4.05);
+  tl.to(camera.position, { x: 0.10, y: 1.88, z: 7.55, duration: 1.85, ease: 'power2.inOut' }, 4.15);
+  tl.to(WORLD.camTarget, { x: 0.08, y: 1.05, z: 0.0, duration: 1.85, ease: 'power2.inOut' }, 4.15);
+  tl.to(STATE, { investorWalk: 1, duration: 1.85, ease: 'power1.inOut' }, 4.35);
+  tl.to(STATE, { investorHand: 1, duration: 0.65, ease: 'power2.out' }, 5.75);
+  tl.to(STATE, { cashRainAge: 5.2, duration: 5.2, ease: 'none' }, 5.15);
+  tl.to(STATE, { investorHand: 0, duration: 0.75, ease: 'power2.inOut' }, 7.6);
+  tl.to(camera.position, { x: 0.08, y: 2.02, z: 7.85, duration: 3.8, ease: 'sine.inOut' }, 6.3);
 
-  // Sweep smoothly down $5B corridor toward Billionaire & central marble stage
-  tl.to(STATE, {
-    camX: 0.08, camY: 1.85, camZ: 3.45,
-    lookX: 0.08, lookY: 1.38, lookZ: -3.55,
-    duration: 4.2, ease: 'power2.inOut',
-  }, 0.0);
+  // BEAT 2 (10.5 - 21.5s): Palo Alto Lab Investor Demo -> Behind Closed Door Engineers Beaming Fake Result
+  tl.set(camera.position, { x: -0.68, y: 1.62, z: 5.45 }, 10.5);
+  tl.set(WORLD.camTarget, { x: -0.62, y: 1.15, z: 0.20 }, 10.5);
+  tl.to(camera.position, { x: 0.05, y: 1.85, z: 8.45, duration: 2.8, ease: 'power2.inOut' }, 13.4);
+  tl.to(WORLD.camTarget, { x: 0.05, y: 1.12, z: 0.05, duration: 2.8, ease: 'power2.inOut' }, 13.4);
+  tl.to(STATE, { engTyping: 1, duration: 2.8, ease: 'none' }, 14.2);
+  tl.to(STATE, { engPushBtn: 1, duration: 0.35, ease: 'power2.in' }, 16.5);
+  tl.to(STATE, { engPushBtn: 0, duration: 0.45, ease: 'power2.out' }, 16.95);
+  tl.to(STATE, { beamPulse: 1, duration: 2.4, ease: 'power1.inOut' }, 16.8);
+  tl.to(STATE, { screenFlip: 1, duration: 0.25, ease: 'power1.out' }, 18.2);
+  tl.to(camera.position, { x: -0.42, y: 1.64, z: 5.95, duration: 2.2, ease: 'power2.inOut' }, 18.6);
+  tl.to(WORLD.camTarget, { x: -0.54, y: 1.22, z: 0.15, duration: 2.2, ease: 'power2.inOut' }, 18.6);
+  tl.to(STATE, { investorNod: 1, duration: 1.6, ease: 'sine.inOut' }, 19.3);
 
-  // Towering crimson-sealed Tax Bill Stack slams onto the stage pedestal
-  tl.to(STATE, { lobbyTaxDrop: 1, duration: 0.65, ease: 'power3.in' }, 3.85);
-  triggerShake(tl, 4.50, 0.06, 0.35);
+  // BEAT 3 (21.5 - 33.5s): Walgreens Pharmacy -> Hacked German Analyzer -> Saltwater Dilution
+  tl.set(camera.position, { x: 0.0, y: 1.88, z: 7.45 }, 21.5);
+  tl.set(WORLD.camTarget, { x: 0.0, y: 1.12, z: -0.1 }, 21.5);
+  tl.to(STATE, { crateOpen: 1, duration: 1.4, ease: 'power2.out' }, 22.0);
+  tl.to(STATE, { machineHackOpen: 1, duration: 1.65, ease: 'back.out(1.2)' }, 23.8);
+  tl.to(WORLD, { shake: 0.04, duration: 0.06, ease: 'none' }, 24.4);
+  tl.to(WORLD, { shake: 0.0, duration: 0.30, ease: 'power2.out' }, 24.5);
+  tl.to(camera.position, { x: -0.18, y: 1.56, z: 5.65, duration: 2.0, ease: 'power2.inOut' }, 26.2);
+  tl.to(WORLD.camTarget, { x: -0.12, y: 1.12, z: 0.0, duration: 2.0, ease: 'power2.inOut' }, 26.2);
+  tl.to(STATE, { techPipette: 1, duration: 1.1, ease: 'power2.inOut' }, 26.8);
+  tl.to(STATE, { salinePour: 1, duration: 3.2, ease: 'power1.inOut' }, 27.5);
+  tl.to(STATE, { rotorSpin: 1, duration: 3.4, ease: 'power2.in' }, 29.8);
+  tl.to(camera.position, { x: 0.05, y: 1.65, z: 5.95, duration: 2.4, ease: 'sine.inOut' }, 30.6);
 
-  // Hero painting glides straight back into the scanner arch as the Art Loophole answer
-  tl.to(STATE, { lobbyPaintingSlide: 1, duration: 1.45, ease: 'power2.out' }, 4.9);
+  // BEAT 4 (33.5 - 41.0s): Deadly Potassium Readout (female2.glb patient)
+  tl.set(camera.position, { x: 0.04, y: 1.56, z: 6.25 }, 33.5);
+  tl.set(WORLD.camTarget, { x: 0.04, y: 1.12, z: 0.1 }, 33.5);
+  tl.to(camera.position, { x: 0.06, y: 1.52, z: 5.65, duration: 3.2, ease: 'power2.inOut' }, 34.2);
+  tl.to(STATE, { potassiumSpike: 1, duration: 0.25, ease: 'power1.out' }, 36.8);
+  tl.to(WORLD, { shake: 0.06, duration: 0.06, ease: 'none' }, 36.82);
+  tl.to(WORLD, { shake: 0.0, duration: 0.35, ease: 'power2.out' }, 36.9);
+  tl.to(STATE, { patientShock: 1, duration: 1.15, ease: 'power2.out' }, 37.1);
 
-  // Laser scan sweeps painting + status flips red->green + tax pile dissolves into gold dust
-  tl.to(STATE, { lobbyLaser: 1, duration: 2.8, ease: 'sine.inOut' }, 6.3);
-  tl.set(STATE, { lobbyCleared: 1 }, 9.05);
-  triggerShake(tl, 9.08, 0.035, 0.26);
+  // BEAT 5 (41.0 - 50.5s): Escorted to Restroom, Celebrity Lawyers, NDAs & Gavel Slam
+  tl.set(camera.position, { x: 0.0, y: 1.88, z: 8.45 }, 41.0);
+  tl.set(WORLD.camTarget, { x: 0.0, y: 1.05, z: 0.15 }, 41.0);
+  tl.to(STATE, { whistleRaise: 1, duration: 0.7, ease: 'power2.out' }, 41.3);
+  tl.to(STATE, { escortWalk: 1, duration: 3.1, ease: 'power1.inOut' }, 42.3);
+  tl.to(camera.position, { x: -0.08, y: 1.54, z: 5.85, duration: 1.8, ease: 'power2.inOut' }, 45.2);
+  tl.to(WORLD.camTarget, { x: -0.08, y: 0.92, z: 0.65, duration: 1.8, ease: 'power2.inOut' }, 45.2);
+  tl.to(STATE, { ndaRain: 3.8, duration: 3.8, ease: 'none' }, 45.6);
+  tl.to(STATE, { gavelSlam: 1, duration: 0.32, ease: 'power3.in' }, 47.4);
+  tl.to(WORLD, { shake: 0.08, duration: 0.06, ease: 'none' }, 47.72);
+  tl.to(WORLD, { shake: 0.0, duration: 0.36, ease: 'power2.out' }, 47.8);
 
-  tl.to(STATE, {
-    camX: 0.12, camY: 1.65, camZ: 1.65,
-    lookX: 0.08, lookY: 1.42, lookZ: -3.75,
-    fov: 38,
-    duration: 4.8, ease: 'power2.inOut',
-  }, 8.8);
-  tl.to(STATE, { lobbyTaxDissolve: 1, duration: 3.9, ease: 'power2.in' }, 9.25);
+  // BEAT 6 (50.5 - 59.5s): 24yo Lab Assistant Tip-Off -> $9B Illusion Explodes Overnight
+  tl.set(camera.position, { x: 0.0, y: 1.54, z: 4.95 }, 50.5);
+  tl.set(WORLD.camTarget, { x: 0.0, y: 1.12, z: -0.05 }, 50.5);
+  tl.to(STATE, { assistantTap: 1, duration: 0.9, ease: 'power2.out' }, 51.6);
+  tl.to(STATE, { emailLaunch: 1, duration: 2.1, ease: 'power2.in' }, 52.7);
+  tl.set(camera.position, { x: 0.0, y: 1.98, z: 7.45 }, 55.2);
+  tl.set(WORLD.camTarget, { x: 0.0, y: 1.15, z: 0.0 }, 55.2);
+  tl.to(STATE, { blastAge: 4.3, duration: 4.3, ease: 'none' }, 55.4);
+  tl.to(WORLD, { shake: 0.14, duration: 0.08, ease: 'none' }, 55.4);
+  tl.to(WORLD, { shake: 0.0, duration: 0.65, ease: 'power2.out' }, 55.5);
+  tl.to(camera.position, { x: 0.14, y: 2.18, z: 8.25, duration: 3.8, ease: 'sine.inOut' }, 55.6);
 
-  // === SHOT 2 (14.5s -> 28.5s): Twilight Airport Runway & Unmarked Concrete Bunker ===
-  tl.set(STATE, {
-    camX: 74.0, camY: 1.7, camZ: 2.2,
-    lookX: 76.0, lookY: 1.0, lookZ: -6.5,
-    fov: 38,
-    planeProg: 0,
-  }, 14.5);
-
-  // Airplane roars past on runway -> whip-pan right to unmarked windowless bunker
-  tl.to(STATE, { planeProg: 1, duration: 7.2, ease: 'power2.in' }, 14.7);
-  tl.to(STATE, {
-    lookX: 83.0, lookY: 1.6, lookZ: -6.5,
-    duration: 4.5, ease: 'power1.inOut',
-  }, 15.2);
-  tl.to(STATE, {
-    camX: 84.5, camY: 2.35, camZ: 11.4,
-    lookX: 89.5, lookY: 2.05, lookZ: 0.0,
-    duration: 3.6, ease: 'power3.inOut',
-  }, 19.8);
-  tl.to(STATE, {
-    camX: 90.2, camY: 2.15, camZ: 9.8,
-    lookX: 89.5, lookY: 2.05, lookZ: 0.0,
-    duration: 4.8, ease: 'sine.inOut',
-  }, 23.4);
-
-  // === SHOT 3 (28.5s -> 43.0s): Inside Climate-Controlled Concrete Vault ===
-  tl.set(STATE, {
-    camX: 180.0, camY: 1.65, camZ: 10.6,
-    lookX: 180.0, lookY: 1.55, lookZ: 4.5,
-    fov: 38,
-    vaultWheelSpin: 0, vaultDoorOpen: 0, vaultCratesOpen: 0,
-  }, 28.5);
-
-  tl.to(STATE, { vaultWheelSpin: 1, duration: 1.8, ease: 'power2.inOut' }, 28.8);
-  tl.to(STATE, { vaultDoorOpen: 1, duration: 2.6, ease: 'power3.inOut' }, 30.4);
-  triggerShake(tl, 32.85, 0.04, 0.35);
-
-  // Push smoothly down dimly lit cold blue corridor as slatted crate fronts swing open
-  tl.to(STATE, {
-    camX: 180.0, camY: 1.52, camZ: -3.8,
-    lookX: 180.0, lookY: 1.35, lookZ: -9.5,
-    duration: 9.8, ease: 'power1.inOut',
-  }, 32.8);
-  tl.to(STATE, { vaultCratesOpen: 1, duration: 7.8, ease: 'power2.inOut' }, 33.6);
-
-  // === SHOT 4 (43.0s -> 57.5s): "In Transit" Customs Loophole Overhead Diorama ===
-  tl.set(STATE, {
-    camX: 259.8, camY: 9.2, camZ: 9.4,
-    lookX: 259.6, lookY: 0.8, lookZ: 0.0,
-    fov: 38,
-    barrier1: 0, barrier2: 0, barrier3: 0, shieldRipple: 0,
-  }, 43.0);
-
-  tl.to(STATE, {
-    camX: 259.2, camY: 6.2, camZ: 8.6,
-    lookX: 259.2, lookY: 0.95, lookZ: 0.2,
-    duration: 4.0, ease: 'power2.inOut',
-  }, 43.2);
-
-  // 3 Red Tax Barriers charge & bounce harmlessly off invisible transit shield
-  tl.to(STATE, { barrier1: 1, duration: 1.1, ease: 'power3.in' }, 46.8);
-  tl.to(STATE, { barrier1: 0.15, duration: 1.1, ease: 'bounce.out' }, 47.9);
-  triggerShake(tl, 47.9, 0.045, 0.28);
-
-  tl.to(STATE, { barrier2: 1, duration: 1.0, ease: 'power3.in' }, 49.4);
-  tl.to(STATE, { barrier2: 0.15, duration: 1.1, ease: 'bounce.out' }, 50.4);
-  triggerShake(tl, 50.4, 0.05, 0.28);
-
-  tl.to(STATE, { barrier3: 1, duration: 1.0, ease: 'power3.in' }, 52.0);
-  tl.to(STATE, { barrier3: 0.15, duration: 1.1, ease: 'bounce.out' }, 53.0);
-  triggerShake(tl, 53.0, 0.055, 0.32);
-
-  tl.to(STATE, { shieldRipple: 1, duration: 6.5, ease: 'none' }, 47.8);
-
-  // === SHOT 5 (57.5s -> 74.5s): $10K to $10M Appraisal Studio & Flip Plaque ===
-  tl.set(STATE, {
-    camX: 339.6, camY: 1.95, camZ: 2.9,
-    lookX: 339.9, lookY: 1.28, lookZ: -0.1,
-    fov: 38,
-    appCrateOpen: 0, magSweep: 0, stampDrop: 0, stampImpact: 0, plaqueFlip: 0,
-  }, 57.5);
-
-  tl.to(STATE, { appCrateOpen: 1, duration: 1.6, ease: 'power2.out' }, 57.8);
-  tl.to(STATE, {
-    camX: 339.65, camY: 1.68, camZ: 2.25,
-    lookX: 339.75, lookY: 1.24, lookZ: -0.12,
-    duration: 3.5, ease: 'power2.inOut',
-  }, 58.2);
-  tl.to(STATE, { magSweep: 1, duration: 4.0, ease: 'sine.inOut' }, 59.5);
-
-  // Pan to ledger & stamp impact + dramatic push onto flipping $10K -> $10M plaque
-  tl.to(STATE, {
-    camX: 340.65, camY: 1.56, camZ: 1.75,
-    lookX: 340.64, lookY: 1.06, lookZ: -0.05,
-    fov: 34,
-    duration: 2.2, ease: 'power3.inOut',
-  }, 63.2);
-  tl.to(STATE, { stampDrop: 1, duration: 0.45, ease: 'power3.in' }, 65.2);
-  tl.set(STATE, { stampImpact: 1 }, 65.65);
-  triggerShake(tl, 65.65, 0.05, 0.3);
-  tl.to(STATE, { stampDrop: 0.3, duration: 0.6, ease: 'power2.out' }, 65.75);
-
-  tl.to(STATE, {
-    camX: 340.68, camY: 1.38, camZ: 1.05,
-    lookX: 340.68, lookY: 1.18, lookZ: -0.30,
-    fov: 32,
-    duration: 2.0, ease: 'power2.inOut',
-  }, 66.8);
-  tl.to(STATE, { plaqueFlip: 1, duration: 1.35, ease: 'back.out(2.2)' }, 68.8);
-  triggerShake(tl, 69.45, 0.04, 0.25);
-
-  // === SHOT 6 (74.5s -> 91.5s): Private Museum & Tax Deduction Wipeout ===
-  tl.set(STATE, {
-    camX: 419.4, camY: 2.35, camZ: 4.6,
-    lookX: 419.5, lookY: 0.95, lookZ: -2.4,
-    fov: 38,
-    museumCrateSlide: 0, ledgerDrop: 0, govTaxWipe: 0, vaultDouble: 0,
-  }, 74.5);
-
-  // Unopened crate slides straight into private gallery
-  tl.to(STATE, { museumCrateSlide: 1, duration: 4.6, ease: 'power2.inOut' }, 74.8);
-  tl.to(STATE, {
-    camX: 420.0, camY: 2.25, camZ: 5.4,
-    lookX: 420.0, lookY: 1.25, lookZ: 1.6,
-    duration: 2.4, ease: 'power3.inOut',
-  }, 79.4);
-
-  // $10M Stamped report slams onto desk -> Gov Tax Pile evaporates & Vault doubles
-  tl.to(STATE, { ledgerDrop: 1, duration: 0.55, ease: 'power3.in' }, 82.4);
-  triggerShake(tl, 82.95, 0.075, 0.42);
-  tl.to(STATE, { govTaxWipe: 1, duration: 4.5, ease: 'power2.in' }, 83.1);
-  tl.to(STATE, { vaultDouble: 1, duration: 4.8, ease: 'bounce.out' }, 83.6);
-  tl.to(STATE, {
-    camX: 420.6, camY: 2.05, camZ: 4.75,
-    lookX: 420.1, lookY: 1.28, lookZ: 1.6,
-    duration: 5.0, ease: 'sine.inOut',
-  }, 85.0);
-
-  // === SHOT 7 (91.5s -> 108.0s): Guarded by Customs — The Invisible ATM Ending ===
-  tl.set(STATE, {
-    camX: 88.2, camY: 1.95, camZ: 10.6,
-    lookX: 89.2, lookY: 1.55, lookZ: 3.5,
-    fov: 38,
-    nightMix: 1, bunkerXray: 0, atmStream: 0,
-  }, 91.5);
-
-  // Slow reveal past Customs Guards & striped gate -> orbit bunker + X-ray front wall cutaway -> endless ATM stream
-  tl.to(STATE, {
-    camX: 93.8, camY: 2.55, camZ: 11.4,
-    lookX: 90.8, lookY: 1.65, lookZ: 2.2,
-    duration: 5.5, ease: 'power2.inOut',
-  }, 92.2);
-  tl.to(STATE, { bunkerXray: 1, duration: 2.6, ease: 'power2.inOut' }, 95.8);
-  tl.to(STATE, { atmStream: 1, duration: 10.5, ease: 'none' }, 97.2);
-
-  // Slow dramatic ending push-in
-  tl.to(STATE, {
-    camX: 92.6, camY: 2.15, camZ: 8.6,
-    lookX: 91.2, lookY: 1.35, lookZ: 2.4,
-    fov: 35,
-    duration: 10.0, ease: 'power1.inOut',
-  }, 98.0);
+  // BEAT 7 (59.5 - 67.0s): "Black Turtleneck, Deep Fake Voice & Box That Never Worked"
+  tl.set(camera.position, { x: -0.10, y: 1.56, z: 6.15 }, 59.5);
+  tl.set(WORLD.camTarget, { x: -0.04, y: 1.18, z: 0.0 }, 59.5);
+  tl.to(STATE, { vaultSweep: 1, duration: 1.35, ease: 'power2.inOut' }, 60.4);
+  tl.to(camera.position, { x: 0.04, y: 1.44, z: 5.45, duration: 4.8, ease: 'power2.inOut' }, 61.2);
+  tl.to(WORLD.camTarget, { x: 0.04, y: 1.15, z: 0.10, duration: 4.8, ease: 'power2.inOut' }, 61.2);
+  tl.to(STATE, { finaleVoice: 1, duration: 4.6, ease: 'none' }, 61.8);
+  tl.to(STATE, { finaleBoxSmoke: 1, duration: 4.2, ease: 'none' }, 62.5);
 
   return tl;
 }
 
-// ---------- 9. Deterministic Per-Frame Update ----------
+// ---------- 10. Deterministic Per-Frame Update ----------
 function updateScene(t) {
-  // Mood-matched sky & fog per shot (warm gallery vs cold steel bunker vs moody night)
-  if (t < 14.5) {
-    _col1.setRGB(0.05, 0.06, 0.09);
-    _col2.setRGB(0.14, 0.11, 0.08);
-    scene.fog.color.setRGB(0.06, 0.06, 0.08);
-    scene.fog.density = 0.012;
-  } else if (t < 28.5) {
-    _col1.setRGB(0.03, 0.06, 0.13);
-    _col2.setRGB(0.22, 0.19, 0.24);
-    scene.fog.color.setRGB(0.08, 0.10, 0.16);
-    scene.fog.density = 0.008;
-  } else if (t < 43.0) {
-    _col1.setRGB(0.02, 0.05, 0.10);
-    _col2.setRGB(0.05, 0.11, 0.18);
-    scene.fog.color.setRGB(0.03, 0.07, 0.12);
-    scene.fog.density = 0.018;
-  } else if (t < 57.5) {
-    _col1.setRGB(0.04, 0.07, 0.14);
-    _col2.setRGB(0.11, 0.16, 0.24);
-    scene.fog.color.setRGB(0.06, 0.09, 0.15);
-    scene.fog.density = 0.007;
-  } else if (t < 91.5) {
-    _col1.setRGB(0.04, 0.04, 0.06);
-    _col2.setRGB(0.12, 0.10, 0.08);
-    scene.fog.color.setRGB(0.05, 0.05, 0.07);
-    scene.fog.density = 0.011;
-  } else {
-    _col1.setRGB(0.015, 0.025, 0.06);
-    _col2.setRGB(0.05, 0.08, 0.15);
-    scene.fog.color.setRGB(0.025, 0.04, 0.08);
-    scene.fog.density = 0.010;
-  }
-  skyUniforms.uTop.value.copy(_col1);
-  skyUniforms.uBot.value.copy(_col2);
-
-  // Subtle handheld camera breathing + weighted impact micro-shake
-  if (Math.abs(camera.fov - STATE.fov) > 0.04) {
-    camera.fov = STATE.fov;
-    camera.updateProjectionMatrix();
-  }
-  const macroScale = STATE.fov < 36 ? 0.35 : 1.0;
-  const driftX = (Math.sin(t * 1.1) * 0.012 + Math.cos(t * 2.2) * 0.005) * macroScale;
-  const driftY = (Math.sin(t * 1.6 + 0.7) * 0.010 + Math.sin(t * 3.0) * 0.004) * macroScale;
-  const shakeX = STATE.shakeAmp * Math.sin(t * 72.0);
-  const shakeY = STATE.shakeAmp * Math.cos(t * 84.0);
-
-  camera.position.set(STATE.camX + driftX + shakeX, STATE.camY + driftY + shakeY, STATE.camZ);
-  camera.lookAt(STATE.lookX + shakeX * 0.45, STATE.lookY + shakeY * 0.45, STATE.lookZ);
-
-  keyLight.target.position.set(STATE.lookX, 0, STATE.lookZ);
-  keyLight.position.set(STATE.lookX + 10, 18, STATE.lookZ + 12);
-
-  // Warm vs Cold Directional/Spot contrast per act
-  if (t < 14.5) {
-    keyLight.color.setHex(0xffe2b3);
-    keyLight.intensity = 1.55;
-    rimLight.color.setHex(0x6495ed);
-    heroSpot.position.set(-0.62, 4.9, -2.2);
-    heroSpot.target.position.set(-0.62, 1.45, -3.9);
-    heroSpot.intensity = 4.8;
-    coldSpot.intensity = 0;
-    accentPoint.color.setHex(0xffd27d);
-    accentPoint.position.set(1.25, 2.2, -1.8);
-    accentPoint.intensity = 1.8;
-  } else if (t < 28.5) {
-    keyLight.color.setHex(0x9fc2ea);
-    keyLight.intensity = 1.15;
-    rimLight.color.setHex(0x38bdf8);
-    heroSpot.intensity = 0;
-    coldSpot.position.set(89.5, 6.2, 6.5);
-    coldSpot.target.position.set(89.5, 2.0, 0);
-    coldSpot.intensity = 4.8;
-    accentPoint.intensity = 0;
-  } else if (t < 43.0) {
-    keyLight.color.setHex(0x6ea8e5);
-    keyLight.intensity = 0.75;
-    heroSpot.intensity = 0;
-    coldSpot.position.set(STATE.camX, 3.6, STATE.camZ - 1.5);
-    coldSpot.target.position.set(STATE.lookX, 1.3, STATE.lookZ);
-    coldSpot.intensity = 4.2;
-    accentPoint.intensity = 0;
-  } else if (t < 57.5) {
-    keyLight.color.setHex(0xdbeafe);
-    keyLight.intensity = 1.45;
-    heroSpot.intensity = 0;
-    coldSpot.position.set(257.7, 5.2, 1.5);
-    coldSpot.target.position.set(257.7, 0.8, 0.2);
-    coldSpot.intensity = 3.2;
-    accentPoint.intensity = 0;
-  } else if (t < 74.5) {
-    keyLight.color.setHex(0xffdfad);
-    keyLight.intensity = 1.25;
-    heroSpot.position.set(340.2, 3.8, 1.6);
-    heroSpot.target.position.set(340.2, 1.0, -0.1);
-    heroSpot.intensity = 4.6;
-    coldSpot.intensity = 0;
-    accentPoint.intensity = 0;
-  } else if (t < 91.5) {
-    keyLight.color.setHex(0xffe6bd);
-    keyLight.intensity = 1.55;
-    heroSpot.position.set(420.0, 4.4, 2.8);
-    heroSpot.target.position.set(420.0, 1.0, 1.6);
-    heroSpot.intensity = 3.8;
-    coldSpot.intensity = 0;
-    accentPoint.intensity = 0;
-  } else {
-    keyLight.color.setHex(0x6488b8);
-    keyLight.intensity = 0.75;
-    heroSpot.intensity = 0;
-    coldSpot.position.set(89.5, 5.5, 4.5);
-    coldSpot.target.position.set(89.5, 1.2, 0.3);
-    coldSpot.intensity = 4.4;
-    accentPoint.color.setHex(0x38bdf8);
-    accentPoint.position.set(89.5, 1.6, 0.5);
-    accentPoint.intensity = STATE.bunkerXray * 3.4;
-  }
-
   if (!WORLD.ready) return;
 
-  // Toggle distant zone visibility cleanly
-  WORLD.lobbyGroup.visible = t < 15.0;
-  WORLD.airportGroup.visible = (t >= 14.0 && t < 29.0) || t >= 91.0;
-  WORLD.vaultGroup.visible = t >= 28.0 && t < 43.5;
-  WORLD.transitGroup.visible = t >= 42.5 && t < 58.0;
-  WORLD.appraisalGroup.visible = t >= 57.0 && t < 75.0;
-  WORLD.museumGroup.visible = t >= 74.0 && t < 92.0;
+  let activeBeat = 0;
+  if (t >= 59.5) activeBeat = 6;
+  else if (t >= 50.5) activeBeat = 5;
+  else if (t >= 41.0) activeBeat = 4;
+  else if (t >= 33.5) activeBeat = 3;
+  else if (t >= 21.5) activeBeat = 2;
+  else if (t >= 10.5) activeBeat = 1;
 
-  // SHOT 1: Billionaire chobby_bun, Tax Stack Slam, Painting Slide, Laser Scan & Golden Evaporation
-  if (WORLD.lobbyGroup.visible) {
-    if (WORLD.lobbyBillionaire) {
-      const lookTarget = STATE.lobbyCleared > 0.5 ? 0.14 : -0.18 * STATE.lobbyPaintingSlide;
-      animateCharacter(WORLD.lobbyBillionaire, t, 0.4, lookTarget, 0.012);
-    }
-    if (WORLD.lobbyPaintingGroup) {
-      const slide = STATE.lobbyPaintingSlide;
-      WORLD.lobbyPaintingGroup.position.set(
-        -0.52,
-        0.74,
-        THREE.MathUtils.lerp(-2.92, -3.90, slide)
-      );
-      WORLD.lobbyPaintingGroup.rotation.y = (1 - slide) * 0.22;
-    }
-    if (WORLD.taxLaserArch) {
-      WORLD.taxLaserArch.laserSheet.visible = STATE.lobbyLaser > 0.02 && STATE.lobbyLaser < 0.98;
-      WORLD.taxLaserArch.laserSheet.position.y = THREE.MathUtils.lerp(2.04, 0.86, STATE.lobbyLaser);
-      WORLD.taxLaserArch.statusBar.material = STATE.lobbyCleared > 0.5
-        ? WORLD.taxLaserArch.greenBeaconMat
-        : WORLD.taxLaserArch.redBeaconMat;
-    }
-    if (WORLD.lobbyTaxPile) {
-      const dropY = THREE.MathUtils.lerp(4.4, 0.74, STATE.lobbyTaxDrop);
-      WORLD.lobbyTaxPile.position.y = dropY;
-      WORLD.lobbyTaxPile.visible = STATE.lobbyTaxDrop > 0.01;
-    }
-
-    const dissolve = STATE.lobbyTaxDissolve;
-    for (let i = 0; i < WORLD.lobbyTaxStacks.length; i++) {
-      const b = WORLD.lobbyTaxStacks[i];
-      const u = THREE.MathUtils.clamp(1 - (dissolve * 1.4 - (1 - i / WORLD.lobbyTaxStacks.length) * 0.4), 0, 1);
-      b.visible = u > 0.02;
-      b.scale.setScalar(Math.max(0.001, b.userData.baseScale * u));
-      b.position.y = b.userData.targetY * u;
-    }
-    if (WORLD.lobbyTaxSeal) {
-      const su = THREE.MathUtils.clamp(1 - dissolve * 1.6, 0, 1);
-      WORLD.lobbyTaxSeal.visible = su > 0.02;
-      WORLD.lobbyTaxSeal.scale.setScalar(Math.max(0.001, su));
-    }
-    if (WORLD.lobbyDustMotes) {
-      for (let i = 0; i < WORLD.lobbyDustSeeds.length; i++) {
-        const ds = WORLD.lobbyDustSeeds[i];
-        _obj.position.set(
-          ds.x + Math.sin(t * ds.spd + ds.ph) * 0.16,
-          ds.y + Math.cos(t * ds.spd * 0.8 + ds.ph) * 0.12,
-          ds.z
-        );
-        _obj.scale.setScalar(0.65 + Math.sin(t * 2.2 + ds.ph) * 0.35);
-        _obj.updateMatrix();
-        WORLD.lobbyDustMotes.setMatrixAt(i, _obj.matrix);
-      }
-      WORLD.lobbyDustMotes.instanceMatrix.needsUpdate = true;
-    }
-    if (WORLD.taxDissolveParticles) {
-      WORLD.taxDissolveParticles.visible = dissolve > 0.02 && dissolve < 0.98;
-      if (WORLD.taxDissolveParticles.visible) {
-        WORLD.taxDissolveParticles.material.opacity = (1 - dissolve) * 0.88;
-        for (let i = 0; i < WORLD.taxDissolveSeeds.length; i++) {
-          const s = WORLD.taxDissolveSeeds[i];
-          _obj.position.set(0.68 + s.x + s.vx * dissolve, 0.76 + s.y + s.vy * dissolve * 1.8, -3.65 + s.z + s.vz * dissolve);
-          _obj.scale.setScalar(Math.max(0.01, s.sc * (1 - dissolve)));
-          _obj.rotation.set(t * 3 + i, t * 2, 0);
-          _obj.updateMatrix();
-          WORLD.taxDissolveParticles.setMatrixAt(i, _obj.matrix);
-        }
-        WORLD.taxDissolveParticles.instanceMatrix.needsUpdate = true;
-      }
-    }
+  for (let i = 0; i < WORLD.beats.length; i++) {
+    WORLD.beats[i].visible = i === activeBeat;
   }
 
-  // SHOT 2 & SHOT 7: Airplane takeoff + Guards + Bunker X-Ray + Endless ATM Stream
-  if (WORLD.airportGroup.visible) {
-    if (WORLD.airplane) {
-      const p = STATE.planeProg;
-      WORLD.airplane.visible = t < 29.0;
-      const lift = p > 0.42 ? Math.pow((p - 0.42) / 0.58, 1.7) * 5.8 : 0;
-      const pitch = p > 0.42 ? Math.min(0.24, ((p - 0.42) / 0.58) * 0.34) : 0;
-      WORLD.airplane.position.set(THREE.MathUtils.lerp(-18, 28, p), lift, -6.5);
-      WORLD.airplane.rotation.set(-pitch, Math.PI * 0.5, 0);
-    }
+  // Dynamic lighting mood per beat
+  heroSpot.intensity = activeBeat === 6 ? 34 : 26;
+  coldSpot.intensity = activeBeat === 1 || activeBeat === 5 ? 26 : 16;
+  const redPulse =
+    (activeBeat === 3 && STATE.potassiumSpike > 0.5) ||
+    (activeBeat === 5 && t >= 55.2);
+  alertPoint.intensity = redPulse ? 5.5 + Math.sin(t * 9.0) * 3.5 : 0;
+  skyUniforms.uGlow.value.setHex(redPulse ? 0xef4444 : activeBeat === 6 ? 0x38bdf8 : 0x0284c7);
 
-    if (WORLD.bunker && WORLD.bunker.frontWallMats.length > 0) {
-      const xRay = STATE.bunkerXray;
-      for (const m of WORLD.bunker.frontWallMats) {
-        const trans = xRay > 0.02;
-        if (m.transparent !== trans) {
-          m.transparent = trans;
-          m.depthWrite = !trans;
-          m.needsUpdate = true;
-        }
-        m.opacity = THREE.MathUtils.lerp(1.0, 0.16, xRay);
-      }
-    }
+  const sx = WORLD.shake > 0.001 ? Math.sin(t * 78) * WORLD.shake : 0;
+  const sy = WORLD.shake > 0.001 ? Math.cos(t * 93) * WORLD.shake : 0;
+  camera.lookAt(WORLD.camTarget.x + sx, WORLD.camTarget.y + sy, WORLD.camTarget.z);
 
-    // Customs guards & Billionaire chobby_bun animated idle + scanning
-    WORLD.guards.forEach((gd, idx) => {
-      animateCharacter(gd, t, idx * 2.1, Math.sin(t * 0.7 + idx * 2.1) * 0.16, 0.014);
-    });
-    if (WORLD.billionaireEnd) {
-      animateCharacter(WORLD.billionaireEnd, t, 1.1, -0.14, 0.012);
-    }
+  // BEAT 1 Update
+  if (activeBeat === 0) {
+    const b = WORLD.b1;
+    // Finger breathing micro-tremor & lancet prick right at the fingertip pad
+    b.finger.position.y = 1.44 + Math.sin(t * 3.1) * 0.010 - STATE.lancetStrike * 0.015;
+    b.lancet.position.y = 1.24 + STATE.lancetStrike * 0.24;
+    b.lancet.visible = t < 2.2;
+    b.finger.visible = t < 3.6;
 
-    // Endless parabolic stream of money_stack.glb from ATM inside bunker out to Billionaire's pad
-    if (WORLD.atmStreamBundles.length > 0) {
-      const active = STATE.atmStream > 0.01;
-      for (let i = 0; i < WORLD.atmStreamBundles.length; i++) {
-        const b = WORLD.atmStreamBundles[i];
-        if (!active) {
-          b.visible = false;
-          continue;
-        }
-        b.visible = true;
-        const u = ((t * 0.75 + i / WORLD.atmStreamBundles.length) % 1);
-        const sx = 9.5, sy = 1.0, sz = 0.7;
-        const ex = 13.6, ey = 0.25 + (i % 4) * 0.09, ez = 5.8;
-        b.position.set(
-          THREE.MathUtils.lerp(sx, ex, u),
-          THREE.MathUtils.lerp(sy, ey, u) + Math.sin(u * Math.PI) * 2.1,
-          THREE.MathUtils.lerp(sz, ez, u)
-        );
-        b.rotation.set(u * 4.5, u * TAU, Math.sin(u * Math.PI) * 0.5);
-      }
-    }
-  }
-
-  // SHOT 3: Vault door wheel spin, heavy hinge swing & sequential open art crates
-  if (WORLD.vaultGroup.visible) {
-    if (WORLD.vaultDoor) {
-      WORLD.vaultDoor.wheelGroup.rotation.z = STATE.vaultWheelSpin * TAU * 1.25;
-      WORLD.vaultDoor.doorPivot.rotation.y = -STATE.vaultDoorOpen * 1.72;
-    }
-    WORLD.vaultOpenCrates.forEach((c) => {
-      const localU = THREE.MathUtils.clamp((STATE.vaultCratesOpen * 1.5 - c.row * 0.16), 0, 1);
-      c.doorPivot.rotation.y = -localU * 1.85;
-    });
-    if (WORLD.vaultMotes) {
-      for (let i = 0; i < WORLD.vaultMoteSeeds.length; i++) {
-        const ms = WORLD.vaultMoteSeeds[i];
-        _obj.position.set(
-          ms.x + Math.sin(t * ms.spd + ms.ph) * 0.18,
-          ms.y + Math.cos(t * ms.spd * 0.8 + ms.ph) * 0.12,
-          ms.z
-        );
-        _obj.scale.setScalar(0.7 + Math.sin(t * 2 + ms.ph) * 0.3);
-        _obj.updateMatrix();
-        WORLD.vaultMotes.setMatrixAt(i, _obj.matrix);
-      }
-      WORLD.vaultMotes.instanceMatrix.needsUpdate = true;
-    }
-  }
-
-  // SHOT 4: In-Transit Shield & 3 Bouncing Red Tax Barriers
-  if (WORLD.transitGroup.visible) {
-    const bVals = [STATE.barrier1, STATE.barrier2, STATE.barrier3];
-    WORLD.transitBarriers.forEach((tb, idx) => {
-      const p = bVals[idx];
-      tb.mesh.position.set(THREE.MathUtils.lerp(tb.startX, tb.hitX, p), 0, tb.z);
-    });
-    if (WORLD.transitShield) {
-      const pulse = 1 + Math.sin(t * 7.5) * 0.025 * (STATE.shieldRipple > 0 ? 1 : 0);
-      WORLD.transitShield.scale.setScalar(pulse);
-      WORLD.transitShield.material.opacity = 0.13 + (Math.max(...bVals) > 0.85 ? 0.18 : 0);
-    }
-    if (WORLD.transitSparks) {
-      let sparkAge = -1;
-      for (const ht of [47.9, 50.4, 53.0]) {
-        const a = t - ht;
-        if (a >= 0 && a <= 0.65) {
-          sparkAge = a;
-          break;
-        }
-      }
-      if (sparkAge >= 0) {
-        WORLD.transitSparks.visible = true;
-        WORLD.transitSparks.material.opacity = (1 - sparkAge / 0.65) * 0.9;
-        for (let i = 0; i < WORLD.transitSparkSeeds.length; i++) {
-          const s = WORLD.transitSparkSeeds[i];
-          _obj.position.set(-0.65 + s.vx * sparkAge, Math.max(0.05, 1.1 + s.vy * sparkAge - 4.5 * sparkAge * sparkAge), 0.2 + s.vz * sparkAge);
-          _obj.scale.setScalar(Math.max(0.01, s.sc * (1 - sparkAge / 0.65)));
-          _obj.updateMatrix();
-          WORLD.transitSparks.setMatrixAt(i, _obj.matrix);
-        }
-        WORLD.transitSparks.instanceMatrix.needsUpdate = true;
+    // Viscous blood droplet necking & real gravity fall into nanotainer
+    const sw = STATE.dropSwell;
+    const fl = STATE.dropFall;
+    if (sw > 0.02 && t < 2.25) {
+      b.bloodDrop.visible = true;
+      if (fl < 0.02) {
+        // Swelling & surface-tension neck elongation under fingertip pad
+        const rXZ = 0.25 + sw * 0.78;
+        const rY = 0.25 + sw * 0.95 + Math.pow(sw, 3) * 0.65;
+        b.bloodDrop.scale.set(rXZ, rY, rXZ);
+        b.bloodDrop.position.set(-0.08, 1.50 - sw * 0.055, 0.22);
       } else {
-        WORLD.transitSparks.visible = false;
+        // Free-fall under gravity into nanotainer
+        b.bloodDrop.scale.set(0.86, 1.38, 0.86);
+        b.bloodDrop.position.set(-0.08, THREE.MathUtils.lerp(1.44, 0.63, fl * fl), 0.22);
+      }
+    } else {
+      b.bloodDrop.visible = false;
+    }
+
+    const hitAge = t - 2.18;
+    b.nano.bloodPool.visible = hitAge >= 0;
+    if (b.nano.bloodPool.visible) {
+      const fillAmt = THREE.MathUtils.clamp(hitAge * 2.4, 0.05, 1.0);
+      b.nano.bloodPool.scale.y = fillAmt;
+    }
+    updateBurstParticles(b.splashSparks, hitAge, -0.08, 0.65, 0.22, 0.45);
+
+    // Fake box X-ray hollow interior reveal
+    b.edison.frontPanel.material.opacity = 1.0 - STATE.boxXray * 0.85;
+    b.edison.hollowGlass.visible = STATE.boxXray > 0.1;
+    b.edison.lidPivot.rotation.x = -STATE.boxXray * 0.35;
+
+    // Founder in black turtleneck calmly poised beside machine
+    poseHumanoid(b.founder, t, {
+      phase: 0.4,
+      lookYaw: 0.18,
+      armsCrossed: t > 4.2 ? 0.65 : 0.0,
+      rArmFwd: t <= 4.2 ? 0.25 : 0,
+      rElbow: 0.55,
+    });
+
+    // Investors walk in, hand over money, and nod
+    const iw = STATE.investorWalk;
+    const walking = iw > 0.02 && iw < 0.98 ? 1 : 0;
+    b.inv1.asset.wrapper.position.set(
+      THREE.MathUtils.lerp(1.55, 0.88, iw),
+      0,
+      THREE.MathUtils.lerp(0.35, 0.32, iw)
+    );
+    b.inv2.asset.wrapper.position.set(
+      THREE.MathUtils.lerp(1.88, 1.06, iw),
+      0,
+      THREE.MathUtils.lerp(-0.45, -0.32, iw)
+    );
+    const ih = STATE.investorHand;
+    poseHumanoid(b.inv1, t, {
+      phase: 1.2,
+      walkAmt: walking,
+      lookYaw: -0.14,
+      headNod: Math.sin(ih * Math.PI) * 0.18,
+      rArmFwd: ih * 0.58,
+      lArmFwd: ih * 0.48,
+      rElbow: 0.25 + ih * 0.55,
+      lElbow: 0.25 + ih * 0.55,
+    });
+    poseHumanoid(b.inv2, t, {
+      phase: 2.1,
+      walkAmt: walking,
+      lookYaw: -0.18,
+      headNod: Math.sin(t * 2.2) * 0.06,
+      lArmFwd: ih * 0.44,
+    });
+
+    // $9B Plaque & Physics Money Stack Rain
+    const age = STATE.cashRainAge;
+    b.plaque.visible = age > 0.6;
+    if (b.plaque.visible) {
+      const pSc = THREE.MathUtils.clamp((age - 0.6) * 2.2, 0.01, 1);
+      b.plaque.scale.setScalar(pSc);
+      b.plaque.position.y = 1.62 + Math.sin(t * 2.4) * 0.025;
+    }
+    for (let i = 0; i < b.cashMeshes.length; i++) {
+      const m = b.cashMeshes[i];
+      const delay = i * 0.085;
+      if (age < delay) {
+        m.visible = false;
+      } else {
+        m.visible = true;
+        sampleBakedBody(b.cashSim, i, age, m);
       }
     }
   }
 
-  // SHOT 5: Appraisal Crate, Magnifying Glass Sweep, Stamp Slam & $10K->$10M Mechanical Plaque Flip
-  if (WORLD.appraisalGroup.visible) {
-    if (WORLD.appraisalCrate) {
-      WORLD.appraisalCrate.doorPivot.rotation.y = -STATE.appCrateOpen * 1.95;
+  // BEAT 2 Update
+  if (activeBeat === 1) {
+    const b = WORLD.b2;
+    if (b.lab.mixer && b.lab.clipDuration > 0.05) {
+      b.lab.mixer.setTime(t % b.lab.clipDuration);
     }
-    if (WORLD.appraiser) {
-      animateCharacter(WORLD.appraiser, t, 0.6, -0.16 + STATE.plaqueFlip * 0.36, 0.012);
-    }
-    if (WORLD.magGlass) {
-      const m = STATE.magSweep;
-      WORLD.magGlass.position.set(-0.68 + Math.sin(m * Math.PI * 2) * 0.22, 1.48 + Math.cos(m * Math.PI * 3) * 0.12, 0.26);
-      WORLD.magGlass.rotation.set(0.28, Math.sin(m * Math.PI) * 0.22, -0.2 + Math.cos(m * Math.PI) * 0.15);
-    }
-    if (WORLD.appraisalLedger) {
-      if (WORLD.appraisalLedger.stamper) {
-        WORLD.appraisalLedger.stamper.position.y = THREE.MathUtils.lerp(0.36, 0.058, STATE.stampDrop);
+
+    // Investor up front watching screen & nodding in awe
+    poseHumanoid(b.inv, t, {
+      phase: 0.3,
+      lookYaw: 0.08,
+      headNod: Math.sin(STATE.investorNod * Math.PI * 2) * 0.22,
+      rArmFwd: STATE.investorNod * 0.35,
+      rElbow: 0.4 + STATE.investorNod * 0.55,
+    });
+
+    // Hidden engineers behind closed door typing and slamming Send Fake Result
+    const typ = STATE.engTyping > 0.02 && STATE.engTyping < 0.98 ? Math.sin(t * 16.0) : 0;
+    const pb = STATE.engPushBtn;
+    poseHumanoid(b.eng1, t, {
+      phase: 1.5,
+      torsoLean: 0.14 + pb * 0.12,
+      rArmFwd: 0.48 + typ * 0.08 + pb * 0.16,
+      lArmFwd: 0.48 - typ * 0.08,
+      rElbow: 0.78 - pb * 0.16,
+      lElbow: 0.78,
+    });
+    poseHumanoid(b.eng2, t, {
+      phase: 2.7,
+      lookYaw: -0.25,
+      torsoLean: 0.08,
+      lArmFwd: 0.32,
+      lElbow: 0.72,
+    });
+    b.sendBtn.position.y = 0.87 - pb * 0.035;
+
+    // Beamed pre-recorded green signal arc jumping across the door onto front monitor
+    const bp = STATE.beamPulse;
+    for (let i = 0; i < b.packets.length; i++) {
+      const pk = b.packets[i];
+      const u = THREE.MathUtils.clamp((bp * 1.4 - i * 0.075), 0, 1);
+      pk.visible = u > 0.01 && u < 0.99;
+      if (pk.visible) {
+        pk.position.set(
+          THREE.MathUtils.lerp(0.74, -0.56, u),
+          THREE.MathUtils.lerp(1.32, 1.56, u) + Math.sin(u * Math.PI) * 0.36,
+          THREE.MathUtils.lerp(-0.18, -0.05, u)
+        );
       }
-      if (STATE.stampImpact > 0.5) {
-        WORLD.appraisalLedger.stampMark.visible = true;
-        WORLD.appraisalLedger.stampMark.scale.setScalar(1.0);
+    }
+    b.frontScreenMat.map = STATE.screenFlip > 0.5 ? TEX.demoFakePass : TEX.demoWait;
+    b.frontScreenMat.needsUpdate = true;
+    updateBurstParticles(b.sparks, t - 18.2, -0.56, 1.56, -0.05, 0.75);
+  }
+
+  // BEAT 3 Update
+  if (activeBeat === 2) {
+    const b = WORLD.b3;
+    const co = STATE.crateOpen;
+    b.crates[0].position.y = Math.sin(co * Math.PI) * 0.08;
+    b.crates[1].position.y = Math.sin(co * Math.PI) * 0.08;
+
+    // Hacked German analyzer doors swinging open + spinning internal centrifuge
+    const ho = STATE.machineHackOpen;
+    b.german.leftDoorPivot.rotation.y = -ho * 1.85;
+    b.german.rightDoorPivot.rotation.y = ho * 1.85;
+    b.german.rotorGroup.rotation.y = t * (0.6 + STATE.rotorSpin * 14.0);
+    updateBurstParticles(b.sparks, t - 24.4, 0.32, 1.25, 0.05, 0.72);
+
+    // Lab tech leaning in and pipetting / pouring saline saltwater into patient drop
+    const tp = STATE.techPipette;
+    const sp = STATE.salinePour;
+    poseHumanoid(b.tech, t, {
+      phase: 0.7,
+      torsoLean: 0.14 * tp,
+      rArmFwd: tp * 0.54,
+      lArmFwd: tp * 0.44,
+      rElbow: 0.42 + tp * 0.48,
+      lElbow: 0.35 + tp * 0.45,
+      lookYaw: 0.15,
+    });
+
+    b.saline.bottleGroup.rotation.z = -sp * 1.05;
+    b.saline.bottleGroup.position.x = THREE.MathUtils.lerp(-0.26, -0.04, sp);
+    b.saline.dilutedFill.visible = sp > 0.15;
+    b.saline.dilutedFill.scale.y = THREE.MathUtils.clamp((sp - 0.15) * 1.25, 0.02, 1);
+
+    for (let i = 0; i < b.saline.drops.length; i++) {
+      const dr = b.saline.drops[i];
+      if (sp > 0.22 && sp < 0.92) {
+        const cyc = ((t * 2.4 + i * 0.18) % 1);
+        dr.visible = true;
+        dr.position.set(0.16, THREE.MathUtils.lerp(0.54, 0.12, cyc * cyc), 0);
       } else {
-        WORLD.appraisalLedger.stampMark.visible = false;
+        dr.visible = false;
       }
-    }
-    if (WORLD.flipPlaque) {
-      WORLD.flipPlaque.flipAxle.rotation.y = STATE.plaqueFlip * Math.PI;
     }
   }
 
-  // SHOT 6: Unopened Crate Enters Museum, Ledger Slams Desk, Gov Tax Pile Wipeout & Vault Doubles
-  if (WORLD.museumGroup.visible) {
-    if (WORLD.museumCrate) {
-      WORLD.museumCrate.position.x = THREE.MathUtils.lerp(-3.4, 1.6, STATE.museumCrateSlide);
-    }
-    if (WORLD.museumLedger) {
-      WORLD.museumLedger.group.visible = STATE.ledgerDrop > 0.02;
-      WORLD.museumLedger.group.position.y = THREE.MathUtils.lerp(3.2, 0.84, STATE.ledgerDrop);
-    }
-    for (let i = 0; i < WORLD.govTaxStacks.length; i++) {
-      const b = WORLD.govTaxStacks[i];
-      const u = THREE.MathUtils.clamp(1 - (STATE.govTaxWipe * 1.45 - (1 - i / WORLD.govTaxStacks.length) * 0.45), 0, 1);
-      b.visible = u > 0.02;
-      b.scale.setScalar(Math.max(0.001, b.userData.baseScale * u));
-      b.position.y = b.userData.targetY * u;
-    }
-    for (let i = 0; i < WORLD.billionaireVaultStacks.length; i++) {
-      const b = WORLD.billionaireVaultStacks[i];
-      if (!b.userData.isBonus) continue;
-      const idx = i - 12;
-      const u = THREE.MathUtils.clamp((STATE.vaultDouble * 1.45 - (idx / 18) * 0.45), 0, 1);
-      b.visible = u > 0.02;
-      if (b.visible) {
-        b.position.y = THREE.MathUtils.lerp(2.4, b.userData.targetY, u);
-      }
-    }
-    if (WORLD.museumDust) {
-      const age = t - 82.95;
-      if (age >= 0 && age <= 0.85) {
-        WORLD.museumDust.visible = true;
-        WORLD.museumDust.material.opacity = (1 - age / 0.85) * 0.85;
-        for (let i = 0; i < WORLD.museumDustSeeds.length; i++) {
-          const s = WORLD.museumDustSeeds[i];
-          _obj.position.set(s.vx * age, Math.max(0.85, 0.88 + s.vy * age - 4.2 * age * age), 1.6 + s.vz * age);
-          _obj.scale.setScalar(Math.max(0.01, s.sc * (1 - age / 0.85)));
-          _obj.updateMatrix();
-          WORLD.museumDust.setMatrixAt(i, _obj.matrix);
-        }
-        WORLD.museumDust.instanceMatrix.needsUpdate = true;
+  // BEAT 4 Update
+  if (activeBeat === 3) {
+    const b = WORLD.b4;
+    const spike = STATE.potassiumSpike > 0.5;
+    b.monitorMat.map = spike ? TEX.potassiumLethal : TEX.potassiumNormal;
+    b.monitorMat.needsUpdate = true;
+    b.beacon.visible = spike;
+    if (spike) b.beacon.scale.setScalar(0.85 + 0.35 * Math.sin(t * 10));
+
+    // Patient (female2.glb) seated calmly in clinical chair, reacting to lethal potassium screen
+    const sh = STATE.patientShock;
+    poseHumanoid(b.patient, t, {
+      phase: 1.1,
+      seated: 1.0,
+      lookYaw: -0.35 * (0.4 + sh * 0.6),
+      headTilt: sh * 0.16,
+      torsoLean: -0.06 - sh * 0.10,
+      rArmFwd: 0.35 + sh * 0.18,
+      lArmFwd: 0.32,
+      rElbow: 0.65 + sh * 0.35,
+      lElbow: 0.65,
+    });
+  }
+
+  // BEAT 5 Update
+  if (activeBeat === 4) {
+    const b = WORLD.b5;
+    // Founder on elevated pedestal with authoritative crossed-arm stance
+    poseHumanoid(b.founder, t, {
+      phase: 0.2,
+      armsCrossed: 0.92,
+      lookYaw: Math.sin(t * 0.9) * 0.12,
+    });
+
+    // Questioning scientist raises hand -> celebrity lawyers physically escort him toward Restroom
+    const ew = STATE.escortWalk;
+    const ewWalking = ew > 0.02 && ew < 0.98 ? 1 : 0;
+    b.whistle.asset.wrapper.position.x = THREE.MathUtils.lerp(-0.58, 0.96, ew);
+    b.lawyer1.asset.wrapper.position.x = THREE.MathUtils.lerp(-1.12, 0.48, ew);
+
+    poseHumanoid(b.whistle, t, {
+      phase: 0.8,
+      walkAmt: ewWalking,
+      bodyYaw: ewWalking ? 1.15 : 0,
+      rArmFwd: STATE.whistleRaise * (1 - ew) * 0.95,
+      rElbow: 0.35,
+      headNod: ew * 0.24,
+    });
+    poseHumanoid(b.lawyer1, t, {
+      phase: 1.4,
+      walkAmt: ewWalking,
+      bodyYaw: ewWalking ? 0.65 : 0,
+      rArmFwd: 0.45 * (ewWalking ? 1 : 0.2),
+      rElbow: 0.55,
+    });
+    poseHumanoid(b.lawyer2, t, {
+      phase: 2.2,
+      armsCrossed: 0.72,
+      lookYaw: -0.25,
+    });
+
+    // Heavy gavel slam & flying NDA physics sheets
+    const gs = STATE.gavelSlam;
+    b.gavel.pivot.rotation.z = THREE.MathUtils.lerp(-0.85, 0.04, gs);
+    updateBurstParticles(b.sparks, t - 47.72, -0.18, 0.68, 1.18, 0.68);
+
+    const nAge = STATE.ndaRain;
+    for (let i = 0; i < b.ndaSheets.length; i++) {
+      const sh = b.ndaSheets[i];
+      if (nAge < i * 0.08) {
+        sh.visible = false;
       } else {
-        WORLD.museumDust.visible = false;
+        sh.visible = true;
+        sampleBakedBody(b.ndaSim, i, nAge, sh);
       }
     }
+  }
+
+  // BEAT 6 Update
+  if (activeBeat === 5) {
+    const b = WORLD.b6;
+    const isExplosion = t >= 55.2;
+    b.groupA.visible = !isExplosion;
+    b.groupB.visible = isExplosion;
+
+    if (!isExplosion) {
+      const tap = STATE.assistantTap;
+      const em = STATE.emailLaunch;
+      poseHumanoid(b.assistant, t, {
+        phase: 0.5,
+        torsoLean: 0.16,
+        lookYaw: Math.sin(t * 3.4) * 0.32,
+        rArmFwd: 0.42 + tap * 0.22,
+        lArmFwd: 0.38,
+        rElbow: 0.72,
+        lElbow: 0.72,
+      });
+      b.emailCard.visible = em > 0.02;
+      if (b.emailCard.visible) {
+        b.emailCard.position.set(
+          0.06,
+          THREE.MathUtils.lerp(1.05, 2.38, em),
+          THREE.MathUtils.lerp(0.14, -0.15, em)
+        );
+        b.emailCard.scale.setScalar(THREE.MathUtils.lerp(0.65, 1.15, Math.sin(em * Math.PI)));
+      }
+      b.regSeal.rotation.y = Math.sin(t * 2.2) * 0.16;
+    } else {
+      const bAge = STATE.blastAge;
+      b.monumentShell.visible = bAge < 0.03;
+      const boxKnock = THREE.MathUtils.clamp(bAge * 3.2, 0, 1);
+      b.edisonB.group.rotation.z = -boxKnock * 0.48;
+      b.edisonB.lidPivot.rotation.x = -boxKnock * 1.35;
+      b.edisonB.ledMat.color.setHex(bAge > 0.03 ? 0xef4444 : 0x22d3ee);
+      for (let i = 0; i < b.blastMeshes.length; i++) {
+        sampleBakedBody(b.blastSim, i, Math.max(0, bAge), b.blastMeshes[i]);
+      }
+      updateBurstParticles(b.sparks, bAge, 0, 0.85, 0, 1.15);
+    }
+  }
+
+  // BEAT 7 Update
+  if (activeBeat === 6) {
+    const b = WORLD.b7;
+    const sw = STATE.vaultSweep;
+    b.bankProp.position.x = THREE.MathUtils.lerp(-0.42, -3.6, sw);
+    b.bankProp.rotation.y = sw * 1.4;
+    b.bankProp.visible = sw < 0.96;
+
+    // Iconic portrait: Black turtleneck founder standing strong, calm head turn toward camera
+    poseHumanoid(b.founder, t, {
+      phase: 0.6,
+      armsCrossed: 0.95,
+      lookYaw: Math.sin(t * 0.7) * 0.06,
+      headNod: -0.04,
+    });
+
+    // Deep fake voice equalizer bars pulsing smoothly
+    const fv = STATE.finaleVoice;
+    for (let i = 0; i < b.voiceBars.length; i++) {
+      const bar = b.voiceBars[i];
+      const h = 0.28 + Math.abs(Math.sin(t * 7.2 + i * 0.85)) * (0.95 + fv * 0.9);
+      bar.scale.y = h;
+    }
+
+    // Broken fake Edison box sparking repeatedly at her feet
+    const smokeCycle = (t - 62.5) % 1.1;
+    updateBurstParticles(b.sparks, STATE.finaleBoxSmoke > 0.05 ? smokeCycle : -1, 0.48, 0.45, 0.58, 0.85);
   }
 }
 
-// ---------- 10. Playback Loop & Built-in 9:16 60FPS WebM Exporter ----------
+// ---------- 11. Playback Loop & Built-in 9:16 60FPS WebM Exporter ----------
 const controlsDock = document.getElementById('controls-dock');
 const btnPlay = document.getElementById('btn-play');
 const btnRestart = document.getElementById('btn-restart');
@@ -2674,7 +2798,7 @@ btnExport.addEventListener('click', async () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'freeport_art_laundering_short.webm';
+    link.download = 'nine_billion_blood_drop_short.webm';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -2686,7 +2810,7 @@ btnExport.addEventListener('click', async () => {
     btnRestart.disabled = false;
     scrub.disabled = false;
     btnExport.disabled = false;
-    btnExport.textContent = 'Render & Download Video';
+    btnExport.textContent = 'Render & Download 67s Video';
     playing = true;
     btnPlay.textContent = 'Pause';
     currentTime = 0;
@@ -2728,11 +2852,11 @@ function startLoop() {
   scheduleNextTick();
 }
 
-// ---------- 11. Boot ----------
+// ---------- 12. Boot ----------
 (async () => {
   try {
-    camera.position.set(0, 1.85, 8.2);
-    camera.lookAt(0, 1.45, -2.0);
+    camera.position.set(-0.08, 1.38, 2.75);
+    camera.lookAt(-0.08, 1.12, 0.22);
     renderer.render(scene, camera);
 
     await initWorld();
